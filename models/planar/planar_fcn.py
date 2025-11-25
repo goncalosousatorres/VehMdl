@@ -22,5 +22,8 @@ def make_output_functions(model):
                               [expr['F_down']])
     f_long_force = ca.Function('long_force', [x, u, p],
                                [expr['Fx']])
+    
+    f_inverse_dyn = ca.Function('inverse_dynamics', [expr['ay'], expr['r'], expr['r_dot']],
+                               [expr['Fyf'], expr['Fyr']])
 
-    return f_slip, f_forces, f_downforce, f_long_force
+    return f_slip, f_forces, f_downforce, f_long_force, f_inverse_dyn

@@ -1,0 +1,55 @@
+# --- Python build ---
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# --- Virtual environments ---
+venv/
+.venv/
+env/
+conda-env/
+env.bak/
+*.egg-info/
+
+# --- Jupyter Notebooks ---
+.ipynb_checkpoints/
+
+# --- VSCode / Editors ---
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# --- OS-generated files ---
+.DS_Store
+Thumbs.db
+
+# --- Logs ---
+*.log
+
+# --- Data folders (optional, comment out if you want to track data) ---
+data/
+*.csv
+*.mat
+*.hdf5
+*.npz
+
+# --- Plots / output ---
+figures/
+outputs/
+
+# --- Temporary / cache ---
+*.tmp
+*.temp
+*.bak
+
+# --- Python packaging ---
+dist/
+build/
+.eggs/
+
+# --- FMU artifacts ---
+*.fmu
+fmu_build/

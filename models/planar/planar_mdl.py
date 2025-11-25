@@ -75,6 +75,9 @@ def build_planar_model():
     vy_dot = (Fyf * ca.cos(delta) + Fyr) / m - r * v
     r_dot  = (lf * Fyf - lr * Fyr) / Iz
 
+    ay = vy_dot + r * v
+
+
     # Final dynamics
     x_dot = ca.vertcat(s_dot, v_dot, vy_dot, r_dot)
 
@@ -89,7 +92,12 @@ def build_planar_model():
         'F_drive': F_drive,
         'F_brake': F_brake,
         'Fx': Fx,
+        'vy_dot': vy_dot,
+        'r_dot': r_dot,
+        'r': r,
+        'ay': ay,
     }
+
 
     return {
         'x': x,

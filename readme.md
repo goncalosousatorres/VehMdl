@@ -1,0 +1,125 @@
+# VehMdl – Vehicle Dynamics & Inverse Modelling Toolkit
+
+VehMdl is a Python-based research framework for vehicle dynamics, inverse modelling, and state/parameter estimation, developed as part of a PhD project focused on tyre force reconstruction, model identification, and lap time simulation.
+
+The project aims to create a modular, extensible codebase capable of supporting:
+- Forward vehicle simulation
+- Inverse dynamics (tyre forces and slips from telemetry)
+- Parameter and state estimation
+- Optimal-control-based lap time simulation
+- Integration with FMU/Modelica models
+
+---
+
+## Project Goals
+
+### Core Objectives
+- Compute tyre forces and slips from telemetry (inverse dynamics)
+- Estimate tyre and vehicle parameters
+- Build a reliable planar/3D vehicle model in Python
+- Replace MATLAB-heavy workflows with Python/C++
+- Prepare the basis for optimal control lap time simulation (CasADi)
+- Enable FMU-based workflows (Modelica ↔ Python)
+
+---
+
+## Repository Structure
+
+VehMdl/
+  models/               – Vehicle and tyre model implementations
+  utils/                – Math, geometry, helper tools
+  notebooks/            – Development notebooks and experiments
+      experiments.ipynb
+      test_models.ipynb
+  main.py               – Main entry script
+  test_env.py           – Simple environment test
+  requirements.txt      – (to be created)
+
+---
+
+## Features
+
+### Implemented
+- Base repository structure
+- Initial modelling utilities
+- Notebook playgrounds
+- Test environment script
+
+### In Development
+- Planar vehicle model
+- Tyre model (Magic Formula / simplified MF)
+- Slip angle and slip ratio calculation from telemetry
+- Aerodynamic terms using ClA and CdA
+- Parameter estimation tools
+- Telemetry loader
+
+### Planned
+- Complete inverse dynamics pipeline
+- Forward simulation engine
+- Optimal lap time solver (CasADi-based)
+- FMU export and FMI integration
+- Python/C++ performance modules
+- Validation datasets and automated tests
+- Example simulations and documentation
+
+---
+
+## Installation
+
+### 1. Create a Python environment
+
+Using conda:
+conda create -n vehmdl python=3.10
+conda activate vehmdl
+
+Using venv:
+python -m venv venv
+source venv/bin/activate    (macOS/Linux)
+venv\Scripts\activate       (Windows)
+
+### 2. Install dependencies
+
+Once requirements.txt is created:
+pip install -r requirements.txt
+
+Optional:
+pip install casadi
+
+---
+
+## Running the Code
+
+Quick test:
+python test_env.py
+
+Run main:
+python main.py
+
+Use notebooks:
+jupyter notebook
+
+---
+
+## Testing (planned structure)
+
+tests/
+  test_vehicle_model.py
+  test_tyre_model.py
+  test_utils.py
+
+---
+
+## Academic Context
+
+This repository contributes to PhD research on:
+- Inverse dynamics for tyre force and slip reconstruction
+- Parameter estimation from telemetry
+- Reduced vehicle models for real-time applications
+- Lap time optimisation and optimal control
+- Integration with FMUs, Modelica, and industry tools
+
+---
+
+## License
+
+MIT License (subject to change)

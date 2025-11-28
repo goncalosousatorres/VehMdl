@@ -14,7 +14,12 @@ import casadi as ca
 # ============================================================
 #   BUILD FORWARD MODEL (symbolic)
 # ============================================================
-def build_planar_forward_model():
+def build_planar_forward_model(settings):
+    # Unpack settings
+    b_aerodrag       = settings.get("aero_drag", True)
+    b_aerodown  = settings.get("aero_downforce", True)
+    b_tire_model     = settings.get("lat_tire_model", "pacejka")
+    b_load_transfer  = settings.get("load_transfer", False)    
     # ------------------------------------------------------------
     # States (all in body frame)
     # ------------------------------------------------------------
@@ -58,8 +63,15 @@ def build_planar_forward_model():
     # ------------------------------------------------------------
     v_safe = ca.sqrt(v*v + 1e-6)
 
-    F_drag = 0.5 * rho * CdA * v*v
-    F_down = 0.5 * rho * ClA * v*v
+    if b_aerodrag:
+        F_drag = 0.5 * rho * CdA * v*v
+    else:
+        F_drag = 0.0
+
+    if b_aerodown:
+        F_down = 0.5 * rho * ClA * v*v
+    else:
+        F_down = 0.0
 
     # ------------------------------------------------------------
     # Longitudinal forces
@@ -94,9 +106,13 @@ def build_planar_forward_model():
     # ------------------------------------------------------------
     def MF(alpha, B, C, D, E):
         return D * ca.sin(C * ca.atan(B*alpha - E*(B*alpha - ca.atan(B*alpha))))
-
-    Fyf = MF(-alpha_f, B, C, Df, E)
-    Fyr = MF(-alpha_r, B, C, Dr, E)
+    
+    if b_tire_model == "linear":
+        Fyf = -B * C * Df * alpha_f
+        Fyr = -B * C * Dr * alpha_r
+    elif b_tire_model == "pacejka":
+        Fyf = MF(-alpha_f, B, C, Df, E)
+        Fyr = MF(-alpha_r, B, C, Dr, E)
 
     # ------------------------------------------------------------
     # Lateral + yaw dynamics
@@ -131,17 +147,6 @@ def build_planar_forward_model():
         'x_dot': x_dot,
         'expr': expr
     }
-
-
-# ============================================================
-#   CASADI FUNCTION BUILDERS
-# ============================================================
-def make_forward_function(model):
-    return ca.Function(
-        'planar_forward',
-        [model['x'], model['u'], model['p']],
-        [model['x_dot']]
-    )
 
 
 def make_output_functions(model):

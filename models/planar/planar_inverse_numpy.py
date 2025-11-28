@@ -53,7 +53,7 @@ def compute_inverse_forces_numpy(v, vy, r,
         r_dot          : yaw acceleration [rad/s^2]
         delta          : steering angle
         params         : dict with:
-                           m, Iz, lf, lr, CdA, rho
+                           m, Iz, lf, lr, CxA, rho
 
     Outputs:
         Fx_total, Fyf_inv, Fyr_inv, alpha_f, alpha_r
@@ -63,7 +63,7 @@ def compute_inverse_forces_numpy(v, vy, r,
     Iz  = params['Iz']
     lf  = params['lf']
     lr  = params['lr']
-    CdA = params['CdA']
+    CdA = params['CxA']
     rho = params['rho']
 
     # ----------------------------------------

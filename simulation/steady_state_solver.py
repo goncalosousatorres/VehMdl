@@ -11,6 +11,7 @@ def solve_steady_state(
     u_unknown=None,
     zero_derivatives=None,
     extra_constraints=None,
+    initial_guess=None,
     verbose=False,
 ):
     """
@@ -143,15 +144,31 @@ def solve_steady_state(
     # Create rootfinder
     # ------------------------------------------------------------------
     F = ca.Function("F", [z], [g])
-    solver = ca.rootfinder("solver", "newton", F)
+    #solver = ca.rootfinder("solver", "newton", F)
+    solver = ca.rootfinder(
+    "solver",
+    "newton",
+    F,
+    {
+        "abstol": 1e-3,
+        "max_iter": 20000,
+    },
+)
 
     # ------------------------------------------------------------------
-    # Initial guess
+    # Initial guess for unknowns
     # ------------------------------------------------------------------
     z0 = np.zeros(nz)
-    # Optional: smarter initial guess could be added here
+
+    if initial_guess is not None:
+        # Fill z0 using name lookup
+        for i, (kind, name) in enumerate(z_names):
+            if name in initial_guess:
+                z0[i] = initial_guess[name]
+
 
     sol = solver(z0)
+
 
     # Substitute solution back into x and u
     z_sol = np.array(sol).flatten()

@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-from models.planar.planar_doubletrack import build_planar_doubletrack_model
+from models.planar.doubletrack.planar_doubletrack_new import build_planar_doubletrack_model
 from simulation.ODESimulator import ODESimulator
 
 from utils.plot_utils import plot_states, plot_inputs
@@ -25,33 +25,35 @@ model = build_planar_doubletrack_model(veh, settings)
 
 p_vec = extract_param_vector(veh, model["p_names"])
 
-v_ref = 10.0
-R     = 200.0
+roll_rad_f = veh['tyres']['front']['roll_rad']
+roll_rad_r = veh['tyres']['rear']['roll_rad']
 
 ss = solve_steady_state(
     model=model,
     params=p_vec,
 
-    # Fix only states that MUST be fixed
-    x_fixed={"s": 0, "v": v_ref},
-
-    u_fixed={
-        "r_pedal": 0,
+    x_fixed={
+        "s": 0.0,
+        "vy": 0.0,
+        "r": 0.0,
     },
 
-    # Unknown vehicle states to solve
-    x_unknown=["vy", "r"],
+    u_fixed={
+        "r_pedal": 1.0,   # full throttle
+        "delta": 0.0,     # straight line
+    },
 
-    # Unknown steering
-    u_unknown=["delta"],
+    # unknowns to solve
+    x_unknown=["v", "w_rl", "w_rr"],
 
-    # Steady-state derivatives
-    zero_derivatives=["vy", "r"],
+    u_unknown = [],
 
-
-    extra_constraints=[
-        ("r", "==", v_ref / R),  # curvature constraint
-    ]
+    # steady state conditions
+    zero_derivatives=[
+        "v",      # long. equilibrium => net force = 0
+        "w_rl",   # wheel rotational equilibrium
+        "w_rr",
+    ],
 )
 
 

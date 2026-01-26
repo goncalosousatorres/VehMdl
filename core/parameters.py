@@ -129,9 +129,33 @@ def load_vehicle_parameters(yaml_path: str):
         veh["aero"] = aero
 
     # ----------------------------------------------------------------------
-    # 3. OTHER CATEGORIES → loaded WITHOUT modification
+    # 3. POWERTRAIN → optional special handling for external map file
     # ----------------------------------------------------------------------
-    special_keys = {"tyres", "aero", "name", "type"}
+    if "powertrain" in data:
+        pt_raw = data["powertrain"]
+        powertrain = {}
+
+        # 3.1 Load external map if specified
+        map_file = pt_raw.get("file", None)
+        if map_file is not None:
+            pt_dir = BASE_DIR / "data" / "powertrain"
+            map_path = pt_dir / map_file
+            pt_map = load_powertrain_map(map_path)
+            powertrain.update(pt_map)
+
+        # 3.2 Copy all other scalar parameters as-is (torque_split, etc.)
+        for k, v in pt_raw.items():
+            if k == "map_file":
+                continue
+            powertrain[k] = v
+
+        veh["powertrain"] = powertrain
+
+
+    # ----------------------------------------------------------------------
+    # 4. OTHER CATEGORIES → loaded WITHOUT modification
+    # ----------------------------------------------------------------------
+    special_keys = {"tyres", "aero", "powertrain", "name", "type"}
 
     for key, value in data.items():
         if key in special_keys:
@@ -300,3 +324,65 @@ def load_tir(path: str) -> Dict[str, Dict[str, Any]]:
             del sec["_data"]
 
     return sections
+
+def load_powertrain_map(path: str) -> Dict[str, Any]:
+    """
+    Load a powertrain definition from YAML.
+
+    Expected structure:
+
+        type: "ICE"
+        inertia: 0.12
+        final_drive: 3.8
+        gears: [3.5, 2.1, 1.6]
+        efficiency: 0.93
+
+        drive:
+          rpm:    [ ... ]
+          torque: [ ... ]
+
+        engine_brake:
+          rpm:    [ ... ]
+          torque: [ ... ]
+
+    Returns:
+        Dictionary containing ALL scalar parameters
+        + torque map arrays.
+    """
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"Powertrain map file not found: {path}")
+
+    with open(path, "r") as f:
+        data = yaml.safe_load(f)
+
+    pt = {}
+
+    # ---------------------------------------------------------
+    # Load scalar parameters (everything except "drive" and "engine_brake")
+    # ---------------------------------------------------------
+    for key, val in data.items():
+        if key in ["drive_map", "engine_brake_map"]:
+            continue
+        pt[key] = val
+
+    # ---------------------------------------------------------
+    # Load drive torque map (REQUIRED)
+    # ---------------------------------------------------------
+    if "map" not in data:
+        raise KeyError(f"'map' section missing in powertrain map {path}")
+    else:
+        pt['map'] = {}
+
+    rpm = np.array(data["map"]["rpm"], dtype=float)
+    torque_drv  = np.array(data["map"]["torque_drv"], dtype=float)
+
+    if "torque_brk" in data['map']:
+        torque_brk = np.array(data["map"]["torque_brk"], dtype=float)
+    else:
+        torque_brk = np.zeros(rpm.shape())
+
+    pt['map']['rpm'] = rpm
+    pt['map']['torque_drv']  = torque_drv
+    pt['map']['torque_brk']  = torque_brk
+
+    return pt

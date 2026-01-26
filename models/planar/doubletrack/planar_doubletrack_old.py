@@ -53,8 +53,30 @@ def build_planar_doubletrack_model(veh_num, settings):
     CzAF = veh['aero']['CzAF']
     CzAR = veh['aero']['CzAR']
 
-    max_torque = veh['powertrain']['max_torque']
-    torque_split = veh['powertrain']['torque_split']
+    # ===========================
+    # POWERTRAIN PARAMETERS
+    # ===========================
+    pt = veh["powertrain"]
+
+    # Scalar parameters
+    final_drive = pt.get("final_drive", 3.0)
+    gears = pt.get("gears", [3.5])     # default: single gear
+    efficiency = pt.get("efficiency", 1.0)
+    torque_split = pt.get("torque_split", 0.0)  # default: RWD
+
+    current_gear_ratio = gears[0]      # For now: fixed gear
+
+    # Torque maps
+    rpm_drive  = pt["rpm_drive"]
+    tq_drive   = pt["tq_drive"]
+
+    rpm_brake  = pt["rpm_brake"]
+    tq_brake   = pt["tq_brake"]
+
+    # CasADi interpolants (1D linear)
+    drive_map = ca.interpolant("drive_map", "linear", [rpm_drive], tq_drive)
+    brake_map = ca.interpolant("brake_map", "linear", [rpm_brake], tq_brake)
+
 
     brake_bal = veh['brakes']['brake_bal']
     k_brake_f = veh['brakes']['k_brake_f']
@@ -102,13 +124,21 @@ def build_planar_doubletrack_model(veh_num, settings):
     r_throttle = out(ca.fmax(0.0, r_pedal),'r_throttle')  # convert r_pedal to throttle position
     r_brake = out(-ca.fmin(0.0, r_pedal),'r_brake' )  # convert r_pedal to brake position
 
-    T_engine = out(max_torque * r_throttle, 'T_engine')
+    T_engine = 0
 
     T_drive_axle_f = out(T_engine * torque_split, 'T_drive_axle_f')
     T_drive_axle_r = out(T_engine * (1 - torque_split), 'T_drive_axle_r')
 
+    T_wheel_axle_f = out(T_drive_axle_f * final_drive * current_gear_ratio * efficiency,
+                        "T_wheel_axle_f")
+
+    T_wheel_axle_r = out(T_drive_axle_r * final_drive * current_gear_ratio * efficiency,
+                        "T_wheel_axle_r")
+    
+    
     T_brk_f = out(r_brake * brake_bal * k_brake_f, 'T_brk_f')
     T_brk_r = out(r_brake * (1 - brake_bal) * k_brake_r, 'T_brk_r')
+
 
     T_fl = out(T_drive_axle_f / 2 - T_brk_f / 2, "T_fl")
     T_fr = out(T_drive_axle_f / 2 - T_brk_f / 2, "T_fr")

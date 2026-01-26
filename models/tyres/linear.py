@@ -15,6 +15,9 @@ def linear_tyre_forces(kappa, alpha, Fz, Cx, Cy):
     Returns:
         Fx, Fy
     """
-    Fx = 0 # Cx * kappa
+    #Rolling resistance test
+    Crr = 0.02
+    Frr = Crr * Fz
+    Fx = Cx * kappa - Frr
     Fy = Cy * alpha
     return Fx, Fy

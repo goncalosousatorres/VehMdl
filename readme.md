@@ -139,3 +139,16 @@ MIT License (subject to change)
   warm starts and plots the 3D envelope.
 - `examples/vehicles/demo_4wd.yaml` + `examples/settings/demo_4wd_settings.yaml` – placeholder vehicle (not a real car) and settings so the script
   runs without `data/`: `python acc_envelope_dt_kappa.py --demo --vx 20 --r 0.3`.
+
+## 7-DOF ride model and active-suspension envelope
+
+- `models/ride/sevendof.py` – linear full-car ride model (heave, roll, pitch +
+  4 unsprung masses) with one force actuator per corner, springs, dampers,
+  anti-roll bars, linear tyres, roll-centre and unsprung load transfer from
+  (ax, ay). No anti-dive/anti-squat geometry.
+- `ride_envelope_7dof.py` – for a given state, (ax, ay) and road input, the
+  attainable (z_dd, phi_dd, theta_dd) along any direction. Over a horizon `dt`
+  the model is propagated exactly (matrix exponential) and tyre-load and
+  stroke limits are enforced; each direction is an LP, so results are global
+  and the envelope is a convex polytope. `--dt 0` gives the instantaneous one.
+  `python ride_envelope_7dof.py --demo --ay 8 --dt 0.05`

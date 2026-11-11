@@ -64,3 +64,29 @@ wheel_limits:
     T_drive_max: 1200.0
     T_brake_max: 2500.0
     P_drive_max: 150.0e3
+
+# 7-DOF ride model with one active force actuator per corner
+# (models/ride/sevendof.py, ride_envelope_7dof.py). Placeholder values.
+ride:
+  m_unsprung_f: 45.0      # [kg] per corner (incl. in-wheel motor share)
+  m_unsprung_r: 45.0      # [kg] per corner
+  Ixx_s: 600.0            # [kg m^2] sprung-mass roll inertia
+  Iyy_s: 2600.0           # [kg m^2] sprung-mass pitch inertia
+  k_spring_f: 35000.0     # [N/m] wheel rate
+  k_spring_r: 38000.0     # [N/m] wheel rate
+  c_damper_f: 3500.0      # [Ns/m] at the wheel
+  c_damper_r: 3800.0      # [Ns/m] at the wheel
+  k_arb_f: 20000.0        # [N/m] anti-roll bar, wheel rate per side
+  k_arb_r: 12000.0        # [N/m]
+  k_tyre_f: 250000.0      # [N/m] vertical tyre stiffness
+  k_tyre_r: 250000.0
+  c_tyre_f: 100.0         # [Ns/m]
+  c_tyre_r: 100.0
+  h_rc_f: 0.05            # [m] front roll-centre height
+  h_rc_r: 0.10            # [m] rear roll-centre height
+  h_unsprung: 0.33        # [m] unsprung CG height
+  Fz_min: 0.0             # [N] minimum tyre load over the horizon
+  actuator_limits:
+    front: {F_max: 4000.0, P_max: 5000.0}   # [N], [W] per corner
+    rear:  {F_max: 4000.0, P_max: 5000.0}
+    stroke: {bump: 0.08, rebound: 0.08}     # [m] from static, + compression

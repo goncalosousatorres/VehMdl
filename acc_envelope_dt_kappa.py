@@ -210,20 +210,91 @@ def solve_direction(bundle, state, direction, w0=None):
     }
 
 
-def sweep_envelope(bundle, state, n_theta=36, phis_deg=(-60, -30, 0, 30, 60)):
-    """Sweep directions over a (theta, phi) grid with warm starts."""
-    pts = []
-    for phi in np.deg2rad(phis_deg):
-        w0 = None
-        for theta in np.linspace(0, 2 * np.pi, n_theta, endpoint=False):
+def sweep_envelope(bundle, state, n_theta=36, n_phi=13):
+    """
+    Sweep directions on a (phi, theta) grid covering the whole sphere:
+    phi in [-90, 90] deg (n_phi levels, poles included), theta in [0, 360).
+
+    Returns an array of shape (n_phi, n_theta, 7) with columns
+    [theta, phi, ax, ay, r_dot, lam, success], ready for a surface plot.
+    At the poles (phi = +-90 deg) theta has no meaning: the pure +-r_dot
+    direction is solved once and copied across theta.
+
+    Multi-start: IPOPT is a local solver and the problem is non-convex. A
+    single warm start along theta can lock onto a poor local maximum and
+    carry it around the ring (seen as a fold in the surface). Each direction
+    is therefore solved from (1) the previous theta, (2) the same theta on the
+    previous ring and (3) a cold start, and the best converged lam is kept.
+    This reduces, but cannot guarantee against, local optima.
+    """
+    phis = np.linspace(-np.pi / 2, np.pi / 2, n_phi)
+    thetas = np.linspace(0, 2 * np.pi, n_theta, endpoint=False)
+    grid = np.full((n_phi, n_theta, 7), np.nan)
+    w_prev_ring = [None] * n_theta
+
+    for i, phi in enumerate(phis):
+        is_pole = np.isclose(abs(phi), np.pi / 2)
+        w_ring = [None] * n_theta
+        w_prev_theta = None
+        for j, theta in enumerate(thetas):
+            if is_pole and j > 0:
+                grid[i, j] = grid[i, 0]
+                grid[i, j, 0] = theta
+                w_ring[j] = w_ring[0]
+                continue
+
             d = direction_from_angles(theta, phi)
-            res = solve_direction(bundle, state, d, w0)
-            if not res["success"] and w0 is not None:   # retry from cold start
-                res = solve_direction(bundle, state, d, None)
-            pts.append((theta, phi, res["ax"], res["ay"], res["r_dot"], res["lam"], res["success"]))
-            if res["success"]:
-                w0 = res["w"]
-    return np.array(pts, dtype=float)
+            starts = [w for w in (w_prev_theta, w_prev_ring[j]) if w is not None] + [None]
+            best = None
+            for w0 in starts:
+                res = solve_direction(bundle, state, d, w0)
+                if res["success"] and (best is None or not best["success"] or res["lam"] > best["lam"] + 1e-6):
+                    best = res
+                elif best is None:
+                    best = res
+
+            grid[i, j] = (theta, phi, best["ax"], best["ay"], best["r_dot"], best["lam"], best["success"])
+            if best["success"]:
+                w_prev_theta = best["w"]
+                w_ring[j] = best["w"]
+        w_prev_ring = w_ring
+    return grid
+
+
+def plot_envelope_surface(grid, title="", fname=None, show=True):
+    """
+    Surface of the acceleration envelope from sweep_envelope's (phi, theta)
+    grid. Directions that failed to converge are left as holes (NaN), not
+    interpolated over, so missing data stays visible.
+    """
+    import matplotlib.pyplot as plt
+
+    ok = grid[..., 6] > 0.5
+    AX, AY, RD = [np.where(ok, grid[..., k], np.nan) for k in (2, 3, 4)]
+    # close the surface in theta: repeat the first column at 360 deg
+    AX, AY, RD = [np.hstack([A, A[:, :1]]) for A in (AX, AY, RD)]
+
+    fig = plt.figure(figsize=(9, 7))
+    ax3d = fig.add_subplot(111, projection="3d")
+    norm = plt.Normalize(np.nanmin(RD), np.nanmax(RD))
+    colors = plt.cm.viridis(norm(np.nan_to_num(RD)))
+    ax3d.plot_surface(AY, AX, RD, facecolors=colors, rstride=1, cstride=1,
+                      edgecolor="k", linewidth=0.2, alpha=0.85, shade=False)
+    mappable = plt.cm.ScalarMappable(norm=norm, cmap="viridis")
+    fig.colorbar(mappable, ax=ax3d, shrink=0.7, label=r"$\dot r$ [rad/s$^2$]")
+
+    n_bad = int((~ok).sum())
+    ax3d.set_xlabel(r"$a_y$ [m/s$^2$]")
+    ax3d.set_ylabel(r"$a_x$ [m/s$^2$]")
+    ax3d.set_zlabel(r"$\dot r$ [rad/s$^2$]")
+    ax3d.set_title(title + (f"\n({n_bad} directions not converged, shown as holes)" if n_bad else ""))
+    ax3d.view_init(elev=20, azim=-135)
+    plt.tight_layout()
+    if fname:
+        fig.savefig(fname, dpi=150)
+    if show:
+        plt.show()
+    return fig
 
 
 def print_result(res, L):
@@ -250,7 +321,10 @@ if __name__ == "__main__":
     ap.add_argument("--vy", type=float, default=0.0)
     ap.add_argument("--r", type=float, default=0.0)
     ap.add_argument("--no-plot", action="store_true")
-    ap.add_argument("--save", default=None, help="save sweep to .npz")
+    ap.add_argument("--save", default=None, help="save sweep grid to .npz")
+    ap.add_argument("--save-fig", default=None, help="save the surface plot (e.g. envelope.png)")
+    ap.add_argument("--n-theta", type=int, default=36, help="directions around the ax-ay plane")
+    ap.add_argument("--n-phi", type=int, default=13, help="elevation levels from -90 to 90 deg")
     args = ap.parse_args()
 
     from core.parameters import load_vehicle_parameters
@@ -291,26 +365,20 @@ if __name__ == "__main__":
         print(f"\nDirection {label}:")
         print_result(solve_direction(bundle, state, d), L)
 
-    pts = sweep_envelope(bundle, state)
-    ok = pts[:, 6] > 0.5
-    print(f"\nSweep: {ok.sum()}/{len(pts)} directions converged")
+    grid = sweep_envelope(bundle, state, n_theta=args.n_theta, n_phi=args.n_phi)
+    ok = grid[..., 6] > 0.5
+    print(f"\nSweep: {ok.sum()}/{ok.size} grid points converged")
 
     if args.save:
-        np.savez(args.save, theta=pts[:, 0], phi=pts[:, 1], ax=pts[:, 2], ay=pts[:, 3],
-                 r_dot=pts[:, 4], lam=pts[:, 5], success=ok, state=np.array(state))
+        np.savez(args.save, theta=grid[..., 0], phi=grid[..., 1], ax=grid[..., 2],
+                 ay=grid[..., 3], r_dot=grid[..., 4], lam=grid[..., 5], success=ok,
+                 state=np.array(state))
 
-    if not args.no_plot:
-        import matplotlib.pyplot as plt
-        fig = plt.figure(figsize=(9, 7))
-        ax3d = fig.add_subplot(111, projection="3d")
-        sc = ax3d.scatter(pts[ok, 3], pts[ok, 2], pts[ok, 4], c=pts[ok, 4], cmap="viridis", s=12)
-        if (~ok).any():
-            ax3d.scatter(pts[~ok, 3], pts[~ok, 2], pts[~ok, 4], c="r", marker="x", label="not converged")
-            ax3d.legend()
-        ax3d.set_xlabel(r"$a_y$ [m/s$^2$]")
-        ax3d.set_ylabel(r"$a_x$ [m/s$^2$]")
-        ax3d.set_zlabel(r"$\dot r$ [rad/s$^2$]")
-        ax3d.set_title(f"Acceleration envelope @ vx={args.vx}, vy={args.vy}, r={args.r}")
-        fig.colorbar(sc, label=r"$\dot r$ [rad/s$^2$]")
-        plt.tight_layout()
-        plt.show()
+    if not args.no_plot or args.save_fig:
+        if args.no_plot:
+            import matplotlib
+            matplotlib.use("Agg")
+        plot_envelope_surface(
+            grid,
+            title=f"Acceleration envelope @ vx={args.vx}, vy={args.vy}, r={args.r}",
+            fname=args.save_fig, show=not args.no_plot)

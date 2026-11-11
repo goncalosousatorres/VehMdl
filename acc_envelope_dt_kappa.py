@@ -215,8 +215,10 @@ def sweep_envelope(bundle, state, n_theta=36, n_phi=13):
     Sweep directions on a (phi, theta) grid covering the whole sphere:
     phi in [-90, 90] deg (n_phi levels, poles included), theta in [0, 360).
 
-    Returns an array of shape (n_phi, n_theta, 7) with columns
-    [theta, phi, ax, ay, r_dot, lam, success], ready for a surface plot.
+    Returns (grid, W):
+      grid: (n_phi, n_theta, 7) with columns [theta, phi, ax, ay, r_dot, lam, success]
+      W:    (n_phi, n_theta, 9) optimal decision vectors (NaN where not converged),
+            used as warm starts by refine_envelope.
     At the poles (phi = +-90 deg) theta has no meaning: the pure +-r_dot
     direction is solved once and copied across theta.
 
@@ -230,6 +232,7 @@ def sweep_envelope(bundle, state, n_theta=36, n_phi=13):
     phis = np.linspace(-np.pi / 2, np.pi / 2, n_phi)
     thetas = np.linspace(0, 2 * np.pi, n_theta, endpoint=False)
     grid = np.full((n_phi, n_theta, 7), np.nan)
+    W = np.full((n_phi, n_theta, len(W_NAMES)), np.nan)
     w_prev_ring = [None] * n_theta
 
     for i, phi in enumerate(phis):
@@ -240,6 +243,7 @@ def sweep_envelope(bundle, state, n_theta=36, n_phi=13):
             if is_pole and j > 0:
                 grid[i, j] = grid[i, 0]
                 grid[i, j, 0] = theta
+                W[i, j] = W[i, 0]
                 w_ring[j] = w_ring[0]
                 continue
 
@@ -255,10 +259,95 @@ def sweep_envelope(bundle, state, n_theta=36, n_phi=13):
 
             grid[i, j] = (theta, phi, best["ax"], best["ay"], best["r_dot"], best["lam"], best["success"])
             if best["success"]:
+                W[i, j] = best["w"]
                 w_prev_theta = best["w"]
                 w_ring[j] = best["w"]
         w_prev_ring = w_ring
-    return grid
+    return grid, W
+
+
+def _neighbours(i, j, n_phi, n_theta):
+    """Grid neighbours: periodic in theta, clamped in phi."""
+    nb = [(i, (j - 1) % n_theta), (i, (j + 1) % n_theta)]
+    if i > 0:
+        nb.append((i - 1, j))
+    if i < n_phi - 1:
+        nb.append((i + 1, j))
+    return nb
+
+
+def refine_envelope(bundle, state, grid, W, rel_tol=0.02, max_passes=3, verbose=True):
+    """
+    Physical smoothing: find "dents" (points whose lam is more than rel_tol
+    below the mean of their grid neighbours; a smooth envelope radius is close
+    to its neighbour mean, a slope is not a dent) and re-solve them warm-started
+    from each neighbour's solution, keeping the result only if lam improves.
+
+    Dents in an envelope computed by a local solver are usually local optima,
+    not physics. This step only ever raises lam to a value the solver actually
+    reached, so it never overstates the envelope. A dent that survives all
+    starts may be real (a constraint switching), or a local optimum no
+    neighbour leads out of. Modifies grid and W in place.
+    """
+    n_phi, n_theta = grid.shape[:2]
+    for p in range(max_passes):
+        n_dent = n_fixed = 0
+        for i in range(1, n_phi - 1):          # poles are a single solve, skip
+            for j in range(n_theta):
+                nbs = [(a, b) for a, b in _neighbours(i, j, n_phi, n_theta) if grid[a, b, 6] > 0.5]
+                if not nbs:
+                    continue
+                lam_nb = float(np.mean([grid[a, b, 5] for a, b in nbs]))
+                ok = grid[i, j, 6] > 0.5
+                if ok and grid[i, j, 5] >= lam_nb - rel_tol * abs(lam_nb):
+                    continue
+                n_dent += 1
+                d = direction_from_angles(grid[i, j, 0], grid[i, j, 1])
+                best = None
+                for a, b in nbs:
+                    res = solve_direction(bundle, state, d, W[a, b])
+                    if res["success"] and (best is None or res["lam"] > best["lam"]):
+                        best = res
+                if best is not None and (not ok or best["lam"] > grid[i, j, 5] + 1e-6):
+                    grid[i, j, 2:7] = (best["ax"], best["ay"], best["r_dot"], best["lam"], 1.0)
+                    W[i, j] = best["w"]
+                    n_fixed += 1
+        if verbose:
+            print(f"  refine pass {p + 1}: {n_dent} dents, {n_fixed} improved")
+        if n_fixed == 0:
+            break
+    return grid, W
+
+
+def smooth_envelope_for_plot(grid, L, iterations=2, weight=0.5):
+    """
+    COSMETIC smoothing for plotting only: Laplacian smoothing of the radius
+    lam(theta, phi) over the direction grid (periodic in theta), then mapped
+    back to (ax, ay, r_dot) along the same directions.
+
+    This changes the data: bumps are lowered and dents are raised, so the
+    smoothed surface can over- or understate what the car can do. Use it for
+    presentation; use the unsmoothed grid for any numbers.
+    """
+    g = grid.copy()
+    lam = np.where(g[..., 6] > 0.5, g[..., 5], np.nan)
+    n_phi, n_theta = lam.shape
+    for _ in range(iterations):
+        new = lam.copy()
+        for i in range(1, n_phi - 1):
+            for j in range(n_theta):
+                vals = [lam[a, b] for a, b in _neighbours(i, j, n_phi, n_theta)]
+                vals = [v for v in vals if np.isfinite(v)]
+                if np.isfinite(lam[i, j]) and vals:
+                    new[i, j] = (1 - weight) * lam[i, j] + weight * np.mean(vals)
+        lam = new
+    d = np.stack([direction_from_angles(t, p) for t, p in zip(g[..., 0].ravel(), g[..., 1].ravel())])
+    d = d.reshape(n_phi, n_theta, 3)
+    g[..., 2] = lam * d[..., 0]
+    g[..., 3] = lam * d[..., 1]
+    g[..., 4] = lam * d[..., 2] / L
+    g[..., 5] = lam
+    return g
 
 
 def plot_envelope_surface(grid, title="", fname=None, show=True):
@@ -325,6 +414,10 @@ if __name__ == "__main__":
     ap.add_argument("--save-fig", default=None, help="save the surface plot (e.g. envelope.png)")
     ap.add_argument("--n-theta", type=int, default=36, help="directions around the ax-ay plane")
     ap.add_argument("--n-phi", type=int, default=13, help="elevation levels from -90 to 90 deg")
+    ap.add_argument("--refine-passes", type=int, default=3,
+                    help="re-solve dents from neighbour solutions (0 = off); never overstates")
+    ap.add_argument("--smooth", type=int, default=0,
+                    help="cosmetic Laplacian smoothing iterations for the PLOT only (0 = off)")
     args = ap.parse_args()
 
     from core.parameters import load_vehicle_parameters
@@ -365,9 +458,13 @@ if __name__ == "__main__":
         print(f"\nDirection {label}:")
         print_result(solve_direction(bundle, state, d), L)
 
-    grid = sweep_envelope(bundle, state, n_theta=args.n_theta, n_phi=args.n_phi)
+    grid, W = sweep_envelope(bundle, state, n_theta=args.n_theta, n_phi=args.n_phi)
     ok = grid[..., 6] > 0.5
     print(f"\nSweep: {ok.sum()}/{ok.size} grid points converged")
+    if args.refine_passes > 0:
+        grid, W = refine_envelope(bundle, state, grid, W, max_passes=args.refine_passes)
+        ok = grid[..., 6] > 0.5
+        print(f"After refinement: {ok.sum()}/{ok.size} grid points converged")
 
     if args.save:
         np.savez(args.save, theta=grid[..., 0], phi=grid[..., 1], ax=grid[..., 2],
@@ -378,7 +475,12 @@ if __name__ == "__main__":
         if args.no_plot:
             import matplotlib
             matplotlib.use("Agg")
+        grid_plot = grid
+        title_extra = ""
+        if args.smooth > 0:
+            grid_plot = smooth_envelope_for_plot(grid, L, iterations=args.smooth)
+            title_extra = f" (cosmetic smoothing x{args.smooth})"
         plot_envelope_surface(
-            grid,
-            title=f"Acceleration envelope @ vx={args.vx}, vy={args.vy}, r={args.r}",
+            grid_plot,
+            title=f"Acceleration envelope @ vx={args.vx}, vy={args.vy}, r={args.r}{title_extra}",
             fname=args.save_fig, show=not args.no_plot)

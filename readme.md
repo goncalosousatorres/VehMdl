@@ -123,3 +123,19 @@ This repository contributes to PhD research on:
 ## License
 
 MIT License (subject to change)
+
+---
+
+## Slip-ratio double-track model and acceleration envelope (4WD, front/rear steer)
+
+- `models/planar/doubletrack_kappa/` – planar double-track model with the four
+  slip ratios and front/rear steer angles as inputs (no powertrain, no wheel
+  speed states; wheel torque recovered as `T = R·Fx`). Includes longitudinal and
+  lateral load transfer driven by algebraic accelerations `z = [ax_lt, ay_lt]`;
+  consumers must enforce `g_alg = 0`.
+- `acc_envelope_dt_kappa.py` – for a given state `(vx, vy, r)`, maximises the
+  attainable acceleration along a direction in `(ax, ay, L·r_dot)` space, with
+  optional per-wheel motor torque/power and brake limits. Sweeps directions with
+  warm starts and plots the 3D envelope.
+- `examples/demo_4wd.py` – placeholder vehicle (not a real car) so the script
+  runs without `data/`: `python acc_envelope_dt_kappa.py --demo --vx 20 --r 0.3`.

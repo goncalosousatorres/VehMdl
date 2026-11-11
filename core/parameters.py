@@ -88,15 +88,14 @@ def load_vehicle_parameters(yaml_path: str):
     for axle in ["front", "rear"]:
         tnode = data["tyres"][axle]
 
-        # Extract the TIR file path (required)
-        tir_filename = tnode["tir_file"]
-        tir_path = tyre_dir / tir_filename
-
-        # Load .tir file
-        tir_data = load_tir(tir_path)
-
-        # Start tyre dictionary with TIR content
-        tyre_dict = {"tir": tir_data, "tir_file": tir_filename}
+        # TIR file: required for MF52, optional for simple_pac / linear tyres
+        # that are fully defined by the parameters in the YAML.
+        tir_filename = tnode.get("tir_file")
+        if tir_filename is not None:
+            tir_data = load_tir(tyre_dir / tir_filename)
+            tyre_dict = {"tir": tir_data, "tir_file": tir_filename}
+        else:
+            tyre_dict = {}
 
         # Add all other parameters in YAML automatically
         for key, value in tnode.items():

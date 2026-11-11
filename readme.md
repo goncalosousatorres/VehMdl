@@ -137,5 +137,5 @@ MIT License (subject to change)
   attainable acceleration along a direction in `(ax, ay, L·r_dot)` space, with
   optional per-wheel motor torque/power and brake limits. Sweeps directions with
   warm starts and plots the 3D envelope.
-- `examples/demo_4wd.py` – placeholder vehicle (not a real car) so the script
+- `examples/vehicles/demo_4wd.yaml` + `examples/settings/demo_4wd_settings.yaml` – placeholder vehicle (not a real car) and settings so the script
   runs without `data/`: `python acc_envelope_dt_kappa.py --demo --vx 20 --r 0.3`.

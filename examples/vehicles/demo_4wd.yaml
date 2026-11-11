@@ -1,0 +1,66 @@
+# Placeholder 4WD vehicle with in-wheel motors for the slip-ratio double-track
+# model (models/planar/doubletrack_kappa) and acc_envelope_dt_kappa.py.
+#
+# NOT a real car: round numbers chosen only so the model builds and solves
+# without the (gitignored) data/ folder. Replace with your own vehicle.
+
+name: demo_4wd
+type: 4WD_in_wheel_motors
+
+mass:
+  m: 1800.0          # [kg]
+  Iz: 3000.0         # [kg m^2]
+
+geometry:
+  xCG: 1.40          # [m] CG to front axle
+  l: 2.90            # [m] wheelbase
+  tf: 1.60           # [m] front track
+  tr: 1.60           # [m] rear track
+  hCG: 0.50          # [m] CG height
+
+suspension:
+  k_roll_f: 60000.0  # [Nm/rad] front roll stiffness (only the f/r ratio is used)
+  k_roll_r: 50000.0  # [Nm/rad] rear roll stiffness
+
+# Sign convention required by models/planar/doubletrack/aero.py:
+#   F_drag = -0.5 rho CxA v^2 is SUBTRACTED from Fx,
+#   F_down = -0.5 rho CzA v^2 is ADDED to Fz   -> both coefficients negative.
+aero:
+  CxA: -0.70         # [m^2]
+  CzAF: -0.10        # [m^2]
+  CzAR: -0.10        # [m^2]
+
+# simple_pac tyres: fully defined here, no .tir file needed.
+tyres:
+  front:
+    roll_rad: 0.33   # [m]
+    mu_x: 1.10
+    mu_y: 1.05
+    K_x0: 90000.0    # [N] longitudinal slip stiffness
+    C_x: 1.6
+    E_x: 0.0
+    K_y0: 70000.0    # [N/rad] cornering stiffness
+    C_y: 1.3
+    E_y: 0.0
+  rear:
+    roll_rad: 0.33
+    mu_x: 1.10
+    mu_y: 1.05
+    K_x0: 90000.0
+    C_x: 1.6
+    E_x: 0.0
+    K_y0: 80000.0
+    C_y: 1.3
+    E_y: 0.0
+
+# Per-wheel actuator limits (in-wheel motor + friction brake), per axle.
+# Used by acc_envelope_dt_kappa.py; any entry can be omitted to disable it.
+wheel_limits:
+  front:
+    T_drive_max: 1200.0   # [Nm] motor torque per wheel
+    T_brake_max: 3000.0   # [Nm] total braking torque per wheel (regen + friction)
+    P_drive_max: 150.0e3  # [W] motor power per wheel
+  rear:
+    T_drive_max: 1200.0
+    T_brake_max: 2500.0
+    P_drive_max: 150.0e3

@@ -52,7 +52,7 @@ DEFAULT_CFG = {
     "r_dot_scale": None,         # None -> radius of gyration sqrt(Iz/m)
     "reg": 1e-4,
     "Fz_min": 0.0,
-    "wheel_limits": None,        # {"front": {...}, "rear": {...}}, see examples/demo_4wd.py
+    "wheel_limits": None,        # {"front": {...}, "rear": {...}}, see examples/vehicles/demo_4wd.yaml
     # Smooth replacement for simple_pac's combined-slip clipping (if_else, which
     # IPOPT handles badly): use pure-slip forces (combined_slip: False) and add
     # (Fx/(mu_x Fz))^2 + (Fy/(mu_y Fz))^2 <= 1 per tyre. For a max-acceleration
@@ -243,7 +243,7 @@ def print_result(res, L):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--demo", action="store_true",
-                    help="use the placeholder vehicle in examples/demo_4wd.py")
+                    help="use examples/vehicles/demo_4wd.yaml + examples/settings/demo_4wd_settings.yaml")
     ap.add_argument("--vehicle", default="data/vehicles/my_vehicle.yaml")
     ap.add_argument("--settings", default="data/settings/model_settings.yaml")
     ap.add_argument("--vx", type=float, default=20.0)
@@ -253,17 +253,19 @@ if __name__ == "__main__":
     ap.add_argument("--save", default=None, help="save sweep to .npz")
     args = ap.parse_args()
 
-    cfg = {}
+    from core.parameters import load_vehicle_parameters
+    from core.load_settings import load_model_settings
+
     if args.demo:
-        from examples.demo_4wd import DEMO_VEHICLE, DEMO_SETTINGS, DEMO_WHEEL_LIMITS
-        veh, settings = DEMO_VEHICLE, DEMO_SETTINGS
-        cfg["wheel_limits"] = DEMO_WHEEL_LIMITS
-        cfg["friction_ellipse_constraint"] = True
-    else:
-        from core.parameters import load_vehicle_parameters
-        from core.load_settings import load_model_settings
-        veh = load_vehicle_parameters(args.vehicle)
-        settings = load_model_settings(args.settings)
+        args.vehicle = "examples/vehicles/demo_4wd.yaml"
+        args.settings = "examples/settings/demo_4wd_settings.yaml"
+    veh = load_vehicle_parameters(args.vehicle)
+    settings = load_model_settings(args.settings)
+
+    # Script options from the settings file, actuator limits from the vehicle file
+    cfg = dict(settings.get("acc_envelope", {}))
+    if "wheel_limits" in veh:
+        cfg["wheel_limits"] = veh["wheel_limits"]
 
     model = build_planar_doubletrack_kappa_model(veh, settings)
     bundle = build_envelope_solver(model, veh, settings, cfg)

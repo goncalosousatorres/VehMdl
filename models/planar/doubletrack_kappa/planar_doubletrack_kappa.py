@@ -51,6 +51,8 @@ def build_planar_doubletrack_kappa_model(veh_num, settings):
         all_vars[name] = expr
         return expr
 
+    for i, n in enumerate(X_NAMES):
+        out(x[i], n)
     out(ca.atan2(x[2], x[1]), "beta")
 
     # Kinematics

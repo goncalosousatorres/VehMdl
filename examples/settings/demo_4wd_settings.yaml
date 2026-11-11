@@ -24,3 +24,22 @@ acc_envelope:
   kappa_max: 0.25
   delta_f_max_deg: 25.0
   delta_r_max_deg: 5.0
+
+# Options for mpc_dt_kappa.py (override DEFAULT_MPC_CFG in
+# control/mpc_doubletrack_kappa.py). "track" lists the reference signals
+# (any model output name) and their weights.
+mpc:
+  N: 20
+  dt: 0.05
+  track: {vx: 1.0, vy: 10.0, r: 50.0}
+  # Effort weight on kappa: with 6 inputs for 3 tracked signals the problem is
+  # over-actuated; too small a weight lets front and rear axles fight each other.
+  R_u: {delta_f: 0.1, delta_r: 0.5, kappa: 100.0}
+  friction_ellipse_constraint: true
+  delta_f_max_deg: 25.0
+  delta_r_max_deg: 5.0
+  delta_f_rate_deg_s: 60.0
+  delta_r_rate_deg_s: 30.0
+  kappa_max: 0.15
+  kappa_rate: 1.0
+  alpha_max_deg: 12.0

@@ -59,11 +59,11 @@ wheel_limits:
   front:
     T_drive_max: 1200.0   # [Nm] motor torque per wheel
     T_brake_max: 3000.0   # [Nm] total braking torque per wheel (regen + friction)
-    P_drive_max: 150.0e3  # [W] motor power per wheel
+    P_drive_max: 150000.0 # [W] motor power per wheel
   rear:
     T_drive_max: 1200.0
     T_brake_max: 2500.0
-    P_drive_max: 150.0e3
+    P_drive_max: 150000.0
 
 # 7-DOF ride model with one active force actuator per corner
 # (models/ride/sevendof.py, ride_envelope_7dof.py). Placeholder values.

@@ -152,3 +152,16 @@ MIT License (subject to change)
   stroke limits are enforced; each direction is an LP, so results are global
   and the envelope is a convex polytope. `--dt 0` gives the instantaneous one.
   `python ride_envelope_7dof.py --demo --ay 8 --dt 0.05`
+
+## NMPC on the slip-ratio double-track model
+
+- `control/mpc_doubletrack_kappa.py` – nonlinear MPC (CasADi Opti + IPOPT,
+  multiple shooting, RK4) on `doubletrack_kappa`: front/rear steering and four
+  wheel slip ratios as inputs, actuator rate limits, steer/slip bounds, slip
+  angle and wheel-load limits, per-wheel motor torque/power limits, optional
+  friction ellipse. Tracks any set of model outputs (configured in
+  `settings.mpc.track`) against an external reference.
+- `mpc_dt_kappa.py` – closed-loop simulation. Reference from `--ref file.csv`
+  or `.npz` (column `t` plus one column per tracked signal, SI units, rad);
+  without `--ref` a synthetic yaw-rate step at zero sideslip is used.
+  `python mpc_dt_kappa.py --demo`

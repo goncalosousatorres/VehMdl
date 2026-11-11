@@ -256,9 +256,22 @@ if __name__ == "__main__":
     from core.parameters import load_vehicle_parameters
     from core.load_settings import load_model_settings
 
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parent
+
+    def resolve(path):
+        """Use the path as given if it exists, else relative to the repo root."""
+        p = Path(path)
+        if p.is_file() or p.is_absolute():
+            return str(p)
+        return str(repo_root / p)
+
     if args.demo:
         args.vehicle = "examples/vehicles/demo_4wd.yaml"
         args.settings = "examples/settings/demo_4wd_settings.yaml"
+    args.vehicle, args.settings = resolve(args.vehicle), resolve(args.settings)
+    print(f"Vehicle : {args.vehicle}\nSettings: {args.settings}")
     veh = load_vehicle_parameters(args.vehicle)
     settings = load_model_settings(args.settings)
 

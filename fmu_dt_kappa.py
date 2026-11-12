@@ -21,7 +21,7 @@ Load transfer
 
 Requirements
     CasADi >= 3.8 (DaeBuilder.export_fmu, flagged experimental by CasADi),
-    a C compiler on the PATH, FMPy (provides the FMI 3 headers and the
+    a C compiler on the PATH (--compiler gcc for MinGW-w64 gcc on Windows), FMPy (provides the FMI 3 headers and the
     importer). The FMU is compiled for THIS platform only.
 """
 import argparse
@@ -61,7 +61,47 @@ def explicit_model(model, veh, n_newton=3):
 
 
 # ---------------------------------------------------------------- FMU export
-def export_fmu(f_expl, name, out_dir, x0, include_dirs):
+def compiler_options(choice="auto"):
+    """
+    Options for CasADi's "shell" compiler plugin used by compile_fmu.
+
+    auto : CasADi's platform default (MSVC cl.exe on Windows, the system C
+           compiler elsewhere), except on Windows without cl.exe on the PATH
+           but with gcc (MinGW-w64), where gcc is used.
+    gcc  : gcc for compiling and linking, with all flags set explicitly so
+           CasADi's MSVC defaults on Windows are not used. On Windows this
+           needs a 64-bit MinGW-w64 gcc (to match 64-bit Python/FMPy);
+           libgcc is linked statically so the DLL has no MinGW runtime
+           dependency.
+    msvc : CasADi's default (cl.exe); run from a VS developer prompt.
+    """
+    import shutil
+    import sys
+    is_win = sys.platform.startswith("win")
+    if choice == "auto":
+        if is_win and shutil.which("cl") is None and shutil.which("gcc") is not None:
+            choice = "gcc"
+        else:
+            return {}
+    if choice == "msvc":
+        return {}
+    if choice == "gcc":
+        gcc = shutil.which("gcc")
+        if gcc is None:
+            raise RuntimeError("--compiler gcc: no 'gcc' on the PATH")
+        return {
+            "compiler": "gcc",
+            "linker": "gcc",
+            "compiler_setup": "-c -O2" + ("" if is_win else " -fPIC"),
+            "linker_setup": "-shared" + (" -static-libgcc" if is_win else ""),
+            "compiler_include_flag": "-I",
+            "compiler_output_flag": "-o ",
+            "linker_output_flag": "-o ",
+        }
+    raise ValueError(f"Unknown compiler choice '{choice}'")
+
+
+def export_fmu(f_expl, name, out_dir, x0, include_dirs, compiler="auto"):
     """Build a DaeBuilder from the explicit model and export/compile/pack an FMU."""
     db = ca.DaeBuilder(name)
     xs = [db.add(n, "local", {}) for n in X_NAMES]
@@ -91,7 +131,11 @@ def export_fmu(f_expl, name, out_dir, x0, include_dirs):
     os.chdir(out_dir)                      # export/compile write into the cwd
     try:
         files = db.export_fmu({"no_warning": True})
-        files = db.compile_fmu(files, {"include_dirs": [str(d) for d in include_dirs]})
+        copts = {"include_dirs": [str(d) for d in include_dirs]}
+        shell_opts = compiler_options(compiler)
+        if shell_opts:
+            copts["compiler_options"] = shell_opts
+        files = db.compile_fmu(files, copts)
         fmu_path = out_dir / f"{name}.fmu"
         try:
             fmu_path = Path(db.pack_fmu(files, {"path": str(fmu_path)}))
@@ -177,6 +221,8 @@ if __name__ == "__main__":
     ap.add_argument("--amp-deg", type=float, default=2.0, help="front steer step [deg]")
     ap.add_argument("--T", type=float, default=4.0)
     ap.add_argument("--n-newton", type=int, default=3)
+    ap.add_argument("--compiler", choices=["auto", "gcc", "msvc"], default="auto",
+                    help="C compiler for the FMU binary (auto: gcc on Windows if cl.exe is not found)")
     ap.add_argument("--no-plot", action="store_true")
     ap.add_argument("--save-fig", default=None)
     args = ap.parse_args()
@@ -212,7 +258,7 @@ if __name__ == "__main__":
 
     # 2) export
     fmu_path = export_fmu(f_expl, args.name, resolve(args.out), x0,
-                          [Path(fmpy.__file__).parent / "c-code"])
+                          [Path(fmpy.__file__).parent / "c-code"], args.compiler)
     print(f"FMU written: {fmu_path} ({fmu_path.stat().st_size / 1e3:.0f} kB)")
     md = fmpy.read_model_description(str(fmu_path))
     print(f"  FMI {md.fmiVersion}, model exchange: {md.modelExchange is not None}, "

@@ -181,6 +181,8 @@ if __name__ == "__main__":
     ap.add_argument("--T", type=float, default=None, help="simulated time [s] (default: reference length)")
     ap.add_argument("--vx0", type=float, default=None, help="initial vx [m/s] (default: reference at t=0)")
     ap.add_argument("--no-plot", action="store_true")
+    ap.add_argument("--no-rear-steer", action="store_true",
+                    help="force delta_r_max_deg = 0 (overrides the settings file)")
     ap.add_argument("--save-fig", default=None)
     args = ap.parse_args()
 
@@ -202,6 +204,8 @@ if __name__ == "__main__":
     cfg = dict(settings.get("mpc", {}))
     if "wheel_limits" in veh:
         cfg["wheel_limits"] = veh["wheel_limits"]
+    if args.no_rear_steer:
+        cfg["delta_r_max_deg"] = 0.0
 
     model = build_planar_doubletrack_kappa_model(veh, settings)
     mpc = DoubleTrackKappaMPC(model, veh, settings, cfg)
@@ -213,6 +217,10 @@ if __name__ == "__main__":
         float(np.interp(0, ref["t"], ref["vx"])) if "vx" in ref else 20.0)
     x0 = np.array([0.0, vx0, 0.0, 0.0])
 
+    c = mpc.cfg
+    print(f"Settings: {resolve(args.settings)}  (section 'mpc' overrides the code defaults)")
+    print(f"Steer limits used: front {c['delta_f_max_deg']} deg, rear {c['delta_r_max_deg']} deg"
+          + ("  [rear steering OFF]" if c["delta_r_max_deg"] == 0 else ""))
     print(f"Tracking {mpc.track_names} with N = {mpc.N}, dt = {mpc.dt} s, T = {T} s")
     log = run_closed_loop(mpc, plant, ref, x0, T)
     summarise(log, mpc)

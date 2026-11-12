@@ -410,6 +410,8 @@ if __name__ == "__main__":
     ap.add_argument("--vy", type=float, default=0.0)
     ap.add_argument("--r", type=float, default=0.0)
     ap.add_argument("--no-plot", action="store_true")
+    ap.add_argument("--no-rear-steer", action="store_true",
+                    help="force delta_r_max_deg = 0 (overrides the settings file)")
     ap.add_argument("--save", default=None, help="save sweep grid to .npz")
     ap.add_argument("--save-fig", default=None, help="save the surface plot (e.g. envelope.png)")
     ap.add_argument("--n-theta", type=int, default=36, help="directions around the ax-ay plane")
@@ -446,11 +448,17 @@ if __name__ == "__main__":
     cfg = dict(settings.get("acc_envelope", {}))
     if "wheel_limits" in veh:
         cfg["wheel_limits"] = veh["wheel_limits"]
+    if args.no_rear_steer:
+        cfg["delta_r_max_deg"] = 0.0
 
     model = build_planar_doubletrack_kappa_model(veh, settings)
     bundle = build_envelope_solver(model, veh, settings, cfg)
     state = (args.vx, args.vy, args.r)
     L = bundle["L"]
+    c = bundle["cfg"]
+    print(f"Settings: {args.settings}  (section 'acc_envelope' overrides the code defaults)")
+    print(f"Steer limits used: front {c['delta_f_max_deg']} deg, rear {c['delta_r_max_deg']} deg"
+          + ("  [rear steering OFF]" if c["delta_r_max_deg"] == 0 else ""))
 
     print(f"State: vx = {args.vx} m/s, vy = {args.vy} m/s, r = {args.r} rad/s   (L = {L:.3f} m)")
     for label, d in [("+ax", (1, 0, 0)), ("-ax", (-1, 0, 0)), ("+ay", (0, 1, 0)),

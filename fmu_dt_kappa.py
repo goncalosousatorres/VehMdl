@@ -151,7 +151,27 @@ def export_fmu(f_expl, name, out_dir, x0, include_dirs, compiler="auto"):
                     pass
     finally:
         os.chdir(cwd)
+    check_fmu(fmu_path, name)
     return fmu_path
+
+
+def check_fmu(fmu_path, name):
+    """Fail loudly if the archive lacks the model description or the binary."""
+    with zipfile.ZipFile(fmu_path) as zf:
+        entries = {i.filename: i.file_size for i in zf.infolist()}
+    print(f"FMU contents ({fmu_path.stat().st_size / 1e3:.0f} kB):")
+    for e, size in sorted(entries.items()):
+        print(f"    {size:>9d}  {e}")
+    binaries = [e for e in entries if e.startswith("binaries/")
+                and e.rsplit("/", 1)[-1].startswith(name) and e.endswith((".so", ".dll", ".dylib"))]
+    problems = []
+    if "modelDescription.xml" not in entries:
+        problems.append("no modelDescription.xml")
+    if not binaries:
+        problems.append("no compiled binary under binaries/<platform>/ - compilation did not produce it")
+    if problems:
+        raise RuntimeError(f"Incomplete FMU {fmu_path}: " + "; ".join(problems)
+                           + ". Check the compiler output above (try --compiler gcc on Windows).")
 
 
 # ---------------------------------------------------------------- manoeuvre
@@ -259,7 +279,7 @@ if __name__ == "__main__":
     # 2) export
     fmu_path = export_fmu(f_expl, args.name, resolve(args.out), x0,
                           [Path(fmpy.__file__).parent / "c-code"], args.compiler)
-    print(f"FMU written: {fmu_path} ({fmu_path.stat().st_size / 1e3:.0f} kB)")
+    print(f"FMU written: {fmu_path}")
     md = fmpy.read_model_description(str(fmu_path))
     print(f"  FMI {md.fmiVersion}, model exchange: {md.modelExchange is not None}, "
           f"variables: {[v.name for v in md.modelVariables]}")

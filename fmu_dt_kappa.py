@@ -137,18 +137,22 @@ def export_fmu(f_expl, name, out_dir, x0, include_dirs, compiler="auto"):
             copts["compiler_options"] = shell_opts
         files = db.compile_fmu(files, copts)
         fmu_path = out_dir / f"{name}.fmu"
-        try:
-            fmu_path = Path(db.pack_fmu(files, {"path": str(fmu_path)}))
-        except RuntimeError:
-            # CasADi built without libzip: an FMU is a plain zip archive
-            with zipfile.ZipFile(fmu_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                for local, arc in files.items():
-                    zf.write(local, arc)
-            for local in files:
-                try:
-                    os.remove(local)
-                except OSError:
-                    pass
+        # Pack with Python's zipfile rather than DaeBuilder.pack_fmu: on a
+        # Windows/gcc run pack_fmu wrote a ~2 kB archive and deleted the
+        # generated files. zipfile behaves the same on every platform.
+        missing = [local for local in files if not Path(local).is_file()]
+        if missing:
+            raise RuntimeError(f"Generated files missing before packing: {missing}")
+        if fmu_path.exists():
+            fmu_path.unlink()
+        with zipfile.ZipFile(fmu_path, "w", zipfile.ZIP_DEFLATED) as zf:
+            for local, arc in files.items():
+                zf.write(local, arc.replace("\\", "/"))
+        for local in files:
+            try:
+                os.remove(local)
+            except OSError:
+                pass
     finally:
         os.chdir(cwd)
     check_fmu(fmu_path, name)

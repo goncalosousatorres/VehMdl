@@ -1,0 +1,20 @@
+# Settings for the single-track REFERENCE model (mpc_follow_bicycle.py).
+
+symbolic_parameters: []
+
+vehicle_dynamics:
+  aero: true
+  # Constant-speed lateral/yaw reference. Set true to also simulate the
+  # bicycle's wheel speeds and pedal (stiff: use substep_dt ~ 0.001).
+  longitudinal_dynamics: false
+  # The single-track "weight_transfer" option shifts load front/rear in
+  # proportion to ay (see models/planar/singletrack/vertical_loads.py); it is
+  # not a physical lateral transfer, so it is off for the reference.
+  weight_transfer: false
+
+tyre_model:
+  model: simple_pac
+  combined_slip: false
+
+reference:
+  substep_dt: 0.005   # [s] RK4 substep for the bicycle

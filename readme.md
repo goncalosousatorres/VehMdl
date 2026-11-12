@@ -165,3 +165,20 @@ MIT License (subject to change)
   or `.npz` (column `t` plus one column per tracked signal, SI units, rad);
   without `--ref` a synthetic yaw-rate step at zero sideslip is used.
   `python mpc_dt_kappa.py --demo`
+
+## Model following: double track + MPC matching a bicycle reference
+
+- `control/reference_bicycle.py` – runs the existing single-track model with
+  its own parameter set as a reference generator: initialised from the plant
+  state (vx, vy, r), simulated over the MPC horizon under the driver's inputs,
+  returns the reference for the tracked signals. Driver scenarios: step, sine,
+  or CSV (`t, delta [rad], r_pedal`).
+- `mpc_follow_bicycle.py` – closed loop: bicycle → reference → MPC → plant →
+  re-initialise the bicycle from the plant, every step. Options: `--no-reset`
+  (bicycle open loop), `--preview` (future driver input known; default holds
+  the current input), `--no-rear-steer`. Compares against the bicycle's own
+  open-loop response and the double track without MPC.
+  `python mpc_follow_bicycle.py --demo --scenario sine`
+- Demo reference: `examples/vehicles/demo_reference_bicycle.yaml` (near-neutral
+  steer, lower Iz; one tyre per axle, so axle stiffnesses) and
+  `examples/settings/demo_reference_bicycle_settings.yaml`.

@@ -35,6 +35,10 @@ mpc:
   # Effort weight on kappa: with 6 inputs for 3 tracked signals the problem is
   # over-actuated; too small a weight lets front and rear axles fight each other.
   R_u: {delta_f: 0.1, delta_r: 0.5, kappa: 100.0}
+  # Input-RATE weights (on dU / rate limit). Kept low: with the earlier
+  # 50/50/20 the rate cost outweighed yaw-rate tracking and the MPC steered
+  # ~0.2 s behind the driver (worse than no MPC in model following).
+  R_du: {delta_f: 0.1, delta_r: 0.1, kappa: 0.1}
   friction_ellipse_constraint: true
   delta_f_max_deg: 25.0
   delta_r_max_deg: 5.0       # 0 = no rear steering (MPC)

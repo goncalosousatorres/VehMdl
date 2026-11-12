@@ -136,23 +136,40 @@ def export_fmu(f_expl, name, out_dir, x0, include_dirs, compiler="auto"):
         if shell_opts:
             copts["compiler_options"] = shell_opts
         files = db.compile_fmu(files, copts)
+        cwd_after = Path(os.getcwd()).resolve()
+        if cwd_after != out_dir:
+            print(f"  note: compile_fmu changed the working folder to {cwd_after}")
+        os.chdir(out_dir)
+
+        # Resolve every generated file to an absolute path. CasADi returns
+        # names relative to the working folder; on a Windows/gcc run
+        # pack_fmu could not open buildDescription.xml although it had been
+        # generated, so do not rely on relative paths at packing time.
+        resolved = {}
+        for local, arc in files.items():
+            pl = Path(local)
+            cands = [pl] if pl.is_absolute() else [out_dir / pl, cwd_after / pl]
+            found = next((c for c in cands if c.is_file()), None)
+            if found is None:
+                hits = [h for h in out_dir.rglob(pl.name) if h.is_file()]
+                found = hits[0] if hits else None
+            if found is None:
+                raise RuntimeError(f"Generated file not found: {local!r} (looked in {out_dir} and {cwd_after})")
+            resolved[found.resolve()] = arc.replace("\\", "/")
+
+        # Pack with Python's zipfile rather than DaeBuilder.pack_fmu (failed
+        # on Windows with "could not open buildDescription.xml").
         fmu_path = out_dir / f"{name}.fmu"
-        # Pack with Python's zipfile rather than DaeBuilder.pack_fmu: on a
-        # Windows/gcc run pack_fmu wrote a ~2 kB archive and deleted the
-        # generated files. zipfile behaves the same on every platform.
-        missing = [local for local in files if not Path(local).is_file()]
-        if missing:
-            raise RuntimeError(f"Generated files missing before packing: {missing}")
         if fmu_path.exists():
             fmu_path.unlink()
         with zipfile.ZipFile(fmu_path, "w", zipfile.ZIP_DEFLATED) as zf:
-            for local, arc in files.items():
-                zf.write(local, arc.replace("\\", "/"))
-        for local in files:
+            for src, arc in resolved.items():
+                zf.write(src, arc)
+        for src in resolved:
             try:
-                os.remove(local)
+                os.remove(src)
             except OSError:
-                pass
+                pass        # e.g. the DLL may still be loaded on Windows
     finally:
         os.chdir(cwd)
     check_fmu(fmu_path, name)

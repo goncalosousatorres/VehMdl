@@ -182,3 +182,15 @@ MIT License (subject to change)
 - Demo reference: `examples/vehicles/demo_reference_bicycle.yaml` (near-neutral
   steer, lower Iz; one tyre per axle, so axle stiffnesses) and
   `examples/settings/demo_reference_bicycle_settings.yaml`.
+
+## FMU export / import example
+
+- `fmu_dt_kappa.py` – exports the slip-ratio double-track model as an FMI 3.0
+  Model Exchange FMU with CasADi (`DaeBuilder.export_fmu`, CasADi >= 3.8,
+  flagged experimental by CasADi), imports it with FMPy and runs a step steer.
+  Inputs: `delta_f, delta_r, kappa_fl..rr`; states `s, vx, vy, r`; outputs
+  `ax, ay, r_dot, beta`; vehicle parameters baked in. The algebraic
+  load-transfer loop is made explicit by unrolled Newton iterations.
+  Needs a C compiler; the FMU is built for the current platform only and is
+  written to `build/fmu/` (gitignored).
+  `python fmu_dt_kappa.py --demo`

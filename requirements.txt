@@ -4,3 +4,6 @@ matplotlib
 pandas
 jupyter
 casadi
+
+# FMU import/simulation for fmu_dt_kappa.py (also provides the FMI 3 headers)
+fmpy

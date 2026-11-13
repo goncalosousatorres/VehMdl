@@ -1,3 +1,5 @@
+### SCRIPT TO TEST THE ENVIRONMENT SETUP ###
+
 import casadi as ca
 import numpy as np
 import matplotlib as mpl

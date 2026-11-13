@@ -1,3 +1,5 @@
+### script to test lookup table interpolation with CasADi
+
 import casadi as ca
 import numpy as np
 

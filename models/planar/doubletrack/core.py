@@ -33,11 +33,16 @@ def build_states(veh=None):
 
 
 def build_inputs():
-    """Define the input vector (steering + pedal)."""
     delta   = ca.MX.sym('delta')
     r_pedal = ca.MX.sym('r_pedal')
-    u = ca.vertcat(delta, r_pedal)
+
+    Fext_x  = ca.MX.sym('Fext_x')   # + forward in body frame
+    Fext_y  = ca.MX.sym('Fext_y')   # + left in body frame
+    Mext_z  = ca.MX.sym('Mext_z')   # + yaw moment (about CG)
+
+    u = ca.vertcat(delta, r_pedal, Fext_x, Fext_y, Mext_z)
     return u
+
 
 
 def make_out_collector():

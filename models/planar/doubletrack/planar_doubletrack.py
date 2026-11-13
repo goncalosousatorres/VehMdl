@@ -33,7 +33,7 @@ def build_planar_doubletrack_model(veh_num, settings):
     # --------------------------
     u = build_inputs()
     delta, r_pedal = u[0], u[1]
-
+    Fext_x, Fext_y, Mext_z = u[2], u[3], u[4]
     # --------------------------
     # 3. Helper parameters and constants
     # --------------------------
@@ -107,7 +107,8 @@ def build_planar_doubletrack_model(veh_num, settings):
         T_brk_fr=pt["T_brk_fr"],
         T_brk_rl=pt["T_brk_rl"],
         T_brk_rr=pt["T_brk_rr"],
-        out=out
+        out=out,
+        Fext_x=Fext_x, Fext_y=Fext_y, Mext_z=Mext_z
     )
 
     selected_vars = resolve_output_selection(settings)

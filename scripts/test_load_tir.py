@@ -1,3 +1,5 @@
+### SCRIPT TO TEST THE load_tir FUNCTION ###
+
 from utils.load_tir import load_tir
 
 tir_path = "data/tir/GP3_Front.tir"

@@ -46,16 +46,22 @@ def solve_max_ax(model, veh, settings, v_ref):
     # -----------------------
     delta = 0.0
     r_pedal = ca.MX.sym("r_pedal")
+    Fext_x = ca.MX.sym("Fext_x")
+    Fext_y = 0.0
+    Mext_z = 0.0
 
     u_expr = ca.vertcat(
         delta,          # delta
-        r_pedal
+        r_pedal,
+        Fext_x,
+        Fext_y,
+        Mext_z
     )
 
     # -----------------------
     # Decision variables
     # -----------------------
-    z = ca.vertcat(w_r, r_pedal)
+    z = ca.vertcat(w_r, r_pedal, Fext_x)
 
     # -----------------------
     # Objective Function: maximize ax
@@ -65,7 +71,7 @@ def solve_max_ax(model, veh, settings, v_ref):
     ax = ca.substitute(ax, u, u_expr)
     ax = ca.substitute(ax, p, p_vals)
 
-    J = -ax
+    J = Fext_x 
 
     # -----------------------
     # Auxiliary variables
@@ -100,6 +106,18 @@ def solve_max_ax(model, veh, settings, v_ref):
     g   = []
     lbg = []
     ubg = []
+
+    # 1) Equality constraints -> v_dot = 0
+    
+    v_dot = model["x_dot"][1]
+    v_dot = ca.substitute(v_dot, x, x_expr)
+    v_dot = ca.substitute(v_dot, u, u_expr)
+    v_dot = ca.substitute(v_dot, p, p_vals)
+
+    g += [v_dot]
+    lbg += [0.0]
+    ubg += [0.0]
+
 
     # 1) Equality constraints -> zero slip derivative condition on driven wheels (d_kappa = 0)
     #g += [kappa_dot[2], kappa_dot[3]]
@@ -146,29 +164,30 @@ def solve_max_ax(model, veh, settings, v_ref):
     # Lower bound for decision variables
     lbx = np.array([
         0.0,
-        0.0
+        0.0,
+        -np.inf
     ], dtype=float)
 
     # Upper bound for decision variables
     ubx = np.array([
         350.0,
-        1.0
+        1.0,
+        0.0
     ], dtype=float)
 
     # Initial Guess
-    x0 = np.array([w0_r, 1.0], dtype=float)
+    x0 = np.array([w0_r, 1.0, -5000000.0], dtype=float)
 
     sol = solver(x0=x0, lbx=lbx, ubx=ubx, lbg=lbg, ubg=ubg)
 
     z_opt = np.array(sol["x"].full()).flatten()
-    ax_opt = float(-sol["f"])
-
+    Fx_max = float(-sol["f"])
     # evaluate kappa at optimum (for reporting)
     x_opt = ca.DM([s, v_ref, vy, r, w_f, w_f, z_opt[0], z_opt[0]])
-    u_opt = ca.DM([delta, z_opt[1]])
+    u_opt = ca.DM([delta, z_opt[1], z_opt[2], Fext_y, Mext_z])
 
     return {
-        "ax_max": ax_opt,
+        "Fx_max": Fx_max,
         "x_opt": x_opt,
         "u_opt": u_opt,
         "p": p_vals,
@@ -180,11 +199,11 @@ if __name__ == "__main__":
     settings = load_model_settings("data/settings/model_settings.yaml")
     veh = load_vehicle_parameters("data/vehicles/my_vehicle.yaml")
     model = build_planar_doubletrack_model(veh, settings)
+    print(veh["mass"])
 
-    v_ref = 30
+    v_ref = 15
     res = solve_max_ax(model, veh, settings, v_ref)
 
-    ax_max = res['ax_max']
     z_opt = res['z_opt']
 
     # -----------------------------------------
@@ -203,6 +222,8 @@ if __name__ == "__main__":
         [model["x_dot"]],
     )
     x_dot_val = np.array(x_dot_fun(x_opt, u_opt, p_opt)).flatten()
+
+    ax_max = res["Fx_max"] / veh["mass"]["m"]
 
     # -----------------------------------------
     # Evaluate forces & torques

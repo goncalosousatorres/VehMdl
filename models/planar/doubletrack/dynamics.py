@@ -10,7 +10,8 @@ def compute_dynamics(
     # powertrain outputs (NEW API)
     T_drive_fl, T_drive_fr, T_drive_ax_r,
     T_brk_fl, T_brk_fr, T_brk_rl, T_brk_rr,
-    out
+    out,
+    Fext_x = 0, Fext_y = 0, Mext_z = 0
 ):
     """
     Vehicle dynamics + wheel/axle rotational dynamics with open/locked rear diff.
@@ -60,19 +61,32 @@ def compute_dynamics(
     diff_locked_r = bool(pt.get("diff_locking", False))
 
     # ------------------------------
-    # Total forces in body frame
+    # Total forces and moments in body frame
     # ------------------------------
     Fx_total = out(
-        Fx_body["fl"] + Fx_body["fr"] + Fx_body["rl"] + Fx_body["rr"] - F_drag,
+        Fx_body["fl"] + Fx_body["fr"] + Fx_body["rl"] + Fx_body["rr"] - 
+        F_drag +
+        Fext_x,
         "Fx_total"
     )
+
     Fy_total = out(
-        Fy_body["fl"] + Fy_body["fr"] + Fy_body["rl"] + Fy_body["rr"],
+        Fy_body["fl"] + Fy_body["fr"] + Fy_body["rl"] + Fy_body["rr"] +
+        Fext_y,
         "Fy_total"
     )
 
+    Mz = out(
+        (Fy_body["fl"] + Fy_body["fr"]) * lf -
+        (Fy_body["rl"] + Fy_body["rr"]) * lr +
+        (Fx_body["fr"] - Fx_body["fl"]) * tf/2 +
+        (Fx_body["rr"] - Fx_body["rl"]) * tr/2 + 
+        Mext_z,
+        "Mz"
+    )
+
     # ------------------------------
-    # Translational dynamics
+    # Plane Dynamics
     # ------------------------------
     s_dot = out(v, "s_dot")
 
@@ -83,16 +97,6 @@ def compute_dynamics(
 
     vy_dot = out(Fy_total / m - r * v, "vy_dot")
 
-    # ------------------------------
-    # Yaw dynamics
-    # ------------------------------
-    Mz = out(
-        (Fy_body["fl"] + Fy_body["fr"]) * lf -
-        (Fy_body["rl"] + Fy_body["rr"]) * lr +
-        (Fx_body["fr"] - Fx_body["fl"]) * tf/2 +
-        (Fx_body["rr"] - Fx_body["rl"]) * tr/2,
-        "Mz"
-    )
     r_dot = out(Mz / Iz, "r_dot")
 
     # ------------------------------

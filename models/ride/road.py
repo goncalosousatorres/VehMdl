@@ -114,18 +114,21 @@ class RideScenario:
         else:
             raise ValueError(f"Unknown manoeuvre '{manoeuvre}'")
 
-    def disturbance(self, t, l):
-        """d(t) (10,) for a car with wheelbase l: corners fl, fr, rl, rr."""
-        s_f, s_r = self.vx * t, self.vx * t - l
+    def road(self, s_f, v, l):
+        """Road part of d (8,): heights and vertical velocities under the four
+        tyres of a car with wheelbase l whose front axle is at s_f, at speed v."""
+        s_r = s_f - l
         zl_f, dzl_f = self.left(s_f)
         zr_f, dzr_f = self.right(s_f)
         zl_r, dzl_r = self.left(s_r)
         zr_r, dzr_r = self.right(s_r)
-        ax, ay = self.acc(t)
-        v = self.vx
         return np.array([zl_f, zr_f, zl_r, zr_r,
-                         v * dzl_f, v * dzr_f, v * dzl_r, v * dzr_r,
-                         ax, ay], float)
+                         v * dzl_f, v * dzr_f, v * dzl_r, v * dzr_r], float)
+
+    def disturbance(self, t, l):
+        """d(t) (10,) for a car with wheelbase l: corners fl, fr, rl, rr."""
+        ax, ay = self.acc(t)
+        return np.concatenate([self.road(self.vx * t, self.vx, l), [ax, ay]])
 
     def for_vehicle(self, l):
         """Callable t -> d for a car with wheelbase l."""

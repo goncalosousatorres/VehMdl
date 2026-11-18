@@ -223,3 +223,21 @@ MIT License (subject to change)
   roll than `demo_4wd.yaml`) and `examples/settings/demo_ride_follow_settings.yaml`.
 - ax, ay are prescribed inputs: the ride models are not coupled to the planar
   models, and the actuators are ideal force sources.
+
+## Full model following: handling + ride (cascade, one-way coupling)
+
+- `mpc_follow_full.py` – the two followers in cascade. The planar NMPC
+  (every 0.05 s) makes the double track follow the bicycle; the double-track
+  plant is integrated every ride step (0.01 s) and its `ax`, `ay` and
+  travelled distance drive BOTH ride models: the passive reference 7-DOF
+  (ride target) and the controlled car's 7-DOF, whose ride MPC tracks the
+  target with the four actuators. Over the ride horizon, `ax`/`ay` come from the
+  planar NMPC's prediction (`--acc-preview planar`, default) or are held
+  (`hold`); the road preview is `--road-preview none|wheelbase|full`, as in
+  `mpc_follow_ride.py`.
+  `python mpc_follow_full.py --demo`,
+  `python mpc_follow_full.py --demo --road random --road-class C --road-preview full`
+- Target car: `examples/vehicles/demo_reference_full.yaml`, ONE file with the
+  bicycle sections and the ride section (shared mass and geometry).
+- One-way coupling: the planar plant's tyre loads come from its own
+  quasi-static load transfer, so the actuators do not affect handling yet.

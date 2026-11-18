@@ -1,0 +1,48 @@
+# Placeholder PASSIVE reference car for ride model following
+# (mpc_follow_ride.py, control/reference_ride.py).
+#
+# NOT a real car: round numbers chosen so its ride differs clearly from
+# examples/vehicles/demo_4wd.yaml (the controlled car):
+#   - softer springs and lighter unsprung masses (no in-wheel motors): softer heave
+#   - much stiffer anti-roll bars: flatter in roll
+#   - more damping: settles faster
+# Only the sections used by models/ride/sevendof.py are needed.
+
+name: demo_reference_ride
+type: passive_reference
+
+mass:
+  m: 1800.0          # [kg]
+  Iz: 3000.0         # [kg m^2] (not used by the ride model)
+
+geometry:
+  xCG: 1.40          # [m] CG to front axle
+  l: 2.90            # [m] wheelbase
+  tf: 1.60           # [m] front track
+  tr: 1.60           # [m] rear track
+  hCG: 0.50          # [m] CG height
+
+tyres:
+  front:
+    roll_rad: 0.33   # [m]
+  rear:
+    roll_rad: 0.33
+
+ride:
+  m_unsprung_f: 35.0      # [kg] per corner
+  m_unsprung_r: 35.0
+  Ixx_s: 600.0            # [kg m^2] sprung-mass roll inertia
+  Iyy_s: 2600.0           # [kg m^2] sprung-mass pitch inertia
+  k_spring_f: 25000.0     # [N/m] wheel rate
+  k_spring_r: 27000.0
+  c_damper_f: 3600.0      # [Ns/m] at the wheel
+  c_damper_r: 3800.0
+  k_arb_f: 60000.0        # [N/m] anti-roll bar, wheel rate per side
+  k_arb_r: 40000.0
+  k_tyre_f: 250000.0      # [N/m] vertical tyre stiffness
+  k_tyre_r: 250000.0
+  c_tyre_f: 100.0         # [Ns/m]
+  c_tyre_r: 100.0
+  h_rc_f: 0.05            # [m] roll-centre heights
+  h_rc_r: 0.10
+  h_unsprung: 0.33        # [m]

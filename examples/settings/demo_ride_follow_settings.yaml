@@ -1,0 +1,19 @@
+# Settings for mpc_follow_ride.py (override DEFAULT_RIDE_MPC_CFG in
+# control/mpc_ride_7dof.py). The controlled car's actuator limits, stroke
+# limits and Fz_min come from its vehicle YAML (ride.actuator_limits, ride.Fz_min).
+
+ride_mpc:
+  N: 30                 # horizon steps
+  dt: 0.01              # [s]  -> 0.3 s horizon
+  # Tracked signals and weights. Errors are normalised by `scale` (defaults by
+  # signal type: 0.01 m / 0.01 rad for positions, 0.1 for rates, 1 for
+  # accelerations, 500 N for tyre loads). Any signal of models/ride/discrete.py
+  # can be used, e.g. z_dd, phi_dot, Fz_fl.
+  track: {z: 1.0, phi: 1.0, theta: 1.0}
+  scale: {}
+  R_u: 0.01             # weight on (u / F_max)^2
+  R_du: 0.1             # weight on (du / F_max)^2
+  F_rate: 200000.0      # [N/s] actuator force rate limit
+  w_lin: 1000.0         # soft stroke / tyre-load limit penalties
+  w_quad: 100000.0
+  qp_solver: qpoases

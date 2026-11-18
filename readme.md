@@ -194,3 +194,32 @@ MIT License (subject to change)
   Needs a C compiler; the FMU is built for the current platform only and is
   written to `build/fmu/` (gitignored).
   `python fmu_dt_kappa.py --demo`
+
+## Ride model following: active suspension + MPC matching a passive reference car
+
+- `control/mpc_ride_7dof.py` – linear MPC on the 7-DOF ride model with four
+  corner force actuators, built with CasADi `Opti("conic")` (single shooting,
+  compiled once with `opti.to_function`, qpOASES by default): actuator force,
+  power (at the current deflection rate) and rate limits, soft stroke and
+  no-wheel-lift limits. Tracks any ride
+  signal (`z, phi, theta`, their rates and accelerations, deflections, tyre
+  loads; see `models/ride/discrete.py`) configured in `ride_mpc.track`.
+- `control/reference_ride.py` – passive 7-DOF reference car with its own
+  parameter set (no actuators).
+- `models/ride/discrete.py` – exact ZOH discretisation (CasADi CVODES), output maps,
+  and the substepped plant. `models/ride/road.py` – road (flat, bump,
+  one-sided bump, ISO 8608 random) and manoeuvre (step/sine ay, braking,
+  acceleration) inputs; each car's rear wheels see the road after its own
+  wheelbase.
+- `mpc_follow_ride.py` – closed loop: reference car → reference → MPC → plant.
+  By default the reference car runs open loop and the MPC tracks its
+  trajectory; `--reset` re-initialises it from the plant every step (as in
+  `mpc_follow_bicycle.py`, works less well for ride). `--preview none|wheelbase|full`
+  sets what the MPC knows of the road/manoeuvre ahead. Compares against the
+  reference car's own response and the controlled car with actuators off.
+  `python mpc_follow_ride.py --demo --road bump`,
+  `python mpc_follow_ride.py --demo --road none --manoeuvre step-ay --amp 6`
+- Demo: `examples/vehicles/demo_reference_ride.yaml` (softer heave, flatter
+  roll than `demo_4wd.yaml`) and `examples/settings/demo_ride_follow_settings.yaml`.
+- ax, ay are prescribed inputs: the ride models are not coupled to the planar
+  models, and the actuators are ideal force sources.

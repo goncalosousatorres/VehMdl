@@ -26,9 +26,10 @@ Load transfer (ax, ay) is solved by Newton at the start of each do_step and
 held over it; the step is integrated with RK4 in n_sub substeps. A braking
 torque cannot drive a wheel backwards (it stops at omega = 0, i.e. locks).
 
-Its tyres can be made different from the vehicle YAML (mu_scale, Kx_scale),
-so the model the controller uses and the "FMU" do not match, as with a
-real FMU.
+Its tyres can be made different from the vehicle YAML (mu_scale: mu_x,
+Kx_scale: K_x0, Ky_scale_f / Ky_scale_r: front / rear cornering stiffness
+K_y0, which changes the understeer), so the model the controller uses and
+the "FMU" do not match, as with a real FMU.
 """
 import copy
 
@@ -43,11 +44,14 @@ OUTPUTS = ["s", "vx", "vy", "r", "ax", "ay", "omega_fl", "omega_fr", "omega_rl",
 
 
 class ExampleVehicleFMU:
-    def __init__(self, veh, settings, I_w=1.5, n_sub=10, v_min=1.0, mu_scale=1.0, Kx_scale=1.0):
+    def __init__(self, veh, settings, I_w=1.5, n_sub=10, v_min=1.0, mu_scale=1.0, Kx_scale=1.0,
+                 Ky_scale_f=1.0, Ky_scale_r=1.0):
         veh = copy.deepcopy(veh)
         for axle in ("front", "rear"):
             veh["tyres"][axle]["mu_x"] *= mu_scale
             veh["tyres"][axle]["K_x0"] *= Kx_scale
+        veh["tyres"]["front"]["K_y0"] *= Ky_scale_f
+        veh["tyres"]["rear"]["K_y0"] *= Ky_scale_r
         m = build_planar_doubletrack_kappa_model(veh, settings)
         x, u, z, p = m["x"], m["u"], m["z"], m["p"]
         av = m["all_vars"]

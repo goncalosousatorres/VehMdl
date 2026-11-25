@@ -16,8 +16,8 @@ Formulation (multiple shooting, CasADi Opti + IPOPT):
     min  sum_k  sum_j w_j (y_j(X_k+1, ...) - y_ref_j,k+1)^2           tracking
               + sum_k  (dU_k)' R_du (dU_k) + U_k' R_u U_k             effort
     s.t. X_0 = x_measured
-         X_k+1 = RK4(X_k, U_k, Z_k)        (Z held over the interval)
-         g_alg(X_k, U_k, Z_k) = 0          (load transfer consistent with ax, ay)
+         X_k+1 = RK4(f + [0, d]; X_k, U_k, Z_k)   (Z held over the interval)
+         g_alg(X_k, U_k, Z_k) = [d_vx, d_vy]   (load transfer consistent with ax, ay)
          |U_k - U_k-1| <= rate * dt        (actuator rate limits; U_-1 = applied input)
          input bounds, |alpha_i| <= alpha_max, Fz_raw_i >= Fz_min
          optional per-wheel torque/power limits, optional friction ellipse
@@ -28,6 +28,15 @@ Simplifications (state them when using the results)
   - Load-transfer accelerations are held constant within one MPC interval.
   - Tracked outputs are evaluated at the start of each interval (k+1 node),
     with that interval's input and Z.
+
+Offset-free tracking: d = [d_vx, d_vy, d_r] is an additive acceleration on
+(vx_dot, vy_dot, r_dot), a parameter held over the horizon. d_vx, d_vy are
+force/m accelerations, so they also enter the load-transfer accelerations
+(Z = [ax, ay] + [d_vx, d_vy]); otherwise the prediction is not stationary at
+the plant's operating point and an offset remains. It is zero by
+default (nominal MPC); pass an estimate of the plant/model mismatch
+(control/disturbance_observer.py) to solve(..., d=d_hat) to remove the
+steady-state offset a model mismatch otherwise leaves.
 """
 import casadi as ca
 import numpy as np
@@ -93,17 +102,22 @@ class DoubleTrackKappaMPC:
                                ca.vertcat(*[av[f"Fy_{w}"] for w in WHEELS]),
                                ca.vertcat(*[av[f"Fz_{w}"] for w in WHEELS])])
 
-        # One RK4 step (Z held), exposed as a function for the plant too
+        # One RK4 step (Z held), exposed as a function for the plant too.
+        # F_step_d adds the disturbance d INSIDE the ODE: added after the step
+        # instead, the state relaxes towards the model's own equilibrium within
+        # the step and the prediction is not stationary at the plant's.
         h = self.dt / cfg["rk4_substeps"]
-        Xs, Us, Zs = ca.MX.sym("X", nx), ca.MX.sym("U", nu), ca.MX.sym("Z", nz)
+        Xs, Us, Zs, Ds = ca.MX.sym("X", nx), ca.MX.sym("U", nu), ca.MX.sym("Z", nz), ca.MX.sym("d", 3)
+        fd = lambda X_: self.f_xdot(X_, Us, Zs)[0] + ca.vertcat(0, Ds)
         Xn = Xs
         for _ in range(cfg["rk4_substeps"]):
-            k1 = self.f_xdot(Xn, Us, Zs)[0]
-            k2 = self.f_xdot(Xn + h / 2 * k1, Us, Zs)[0]
-            k3 = self.f_xdot(Xn + h / 2 * k2, Us, Zs)[0]
-            k4 = self.f_xdot(Xn + h * k3, Us, Zs)[0]
+            k1 = fd(Xn)
+            k2 = fd(Xn + h / 2 * k1)
+            k3 = fd(Xn + h / 2 * k2)
+            k4 = fd(Xn + h * k3)
             Xn = Xn + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
-        self.F_step = ca.Function("F_step", [Xs, Us, Zs], [Xn])
+        self.F_step_d = ca.Function("F_step_d", [Xs, Us, Zs, Ds], [Xn])
+        self.F_step = lambda X_, U_, Z_: self.F_step_d(X_, U_, Z_, ca.DM.zeros(3))
 
         # ---------------- OCP ----------------
         opti = ca.Opti()
@@ -114,8 +128,10 @@ class DoubleTrackKappaMPC:
         P_x0 = opti.parameter(nx)
         P_uprev = opti.parameter(nu)
         P_ref = opti.parameter(len(self.track_names), N)
+        P_d = opti.parameter(3)              # disturbance accelerations on vx, vy, r
         self.vars = (X, U, Z)
         self.pars = (P_x0, P_uprev, P_ref)
+        self.P_d = P_d
 
         d2r = np.pi / 180
         df, dr = cfg["delta_f_max_deg"] * d2r, cfg["delta_r_max_deg"] * d2r
@@ -136,8 +152,8 @@ class DoubleTrackKappaMPC:
         opti.subject_to(X[:, 0] == P_x0)
         for k in range(N):
             Xk, Uk, Zk = X[:, k], U[:, k], Z[:, k]
-            opti.subject_to(X[:, k + 1] == self.F_step(Xk, Uk, Zk))
-            opti.subject_to(self.f_galg(Xk, Uk, Zk)[0] == 0)
+            opti.subject_to(X[:, k + 1] == self.F_step_d(Xk, Uk, Zk, P_d))
+            opti.subject_to(self.f_galg(Xk, Uk, Zk)[0] == P_d[:2])
 
             u_before = P_uprev if k == 0 else U[:, k - 1]
             dU = Uk - u_before
@@ -176,11 +192,12 @@ class DoubleTrackKappaMPC:
         self.opti = opti
         self._last = None
 
-    def solve(self, x0, u_prev, ref):
+    def solve(self, x0, u_prev, ref, d=None):
         """
         x0:     measured state [s, vx, vy, r]
         u_prev: input applied in the previous step (6)
         ref:    (n_tracked, N) reference for nodes 1..N
+        d:      disturbance accelerations [d_vx, d_vy, d_r] (default 0)
         Returns u0 and the predicted trajectories.
         """
         X, U, Z = self.vars
@@ -189,6 +206,7 @@ class DoubleTrackKappaMPC:
         opti.set_value(P_x0, x0)
         opti.set_value(P_uprev, u_prev)
         opti.set_value(P_ref, ref)
+        opti.set_value(self.P_d, np.zeros(3) if d is None else np.asarray(d, float))
 
         if self._last is None:            # roll out the previous input
             Xg = [np.asarray(x0, float)]

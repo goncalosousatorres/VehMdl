@@ -241,3 +241,30 @@ MIT License (subject to change)
   bicycle sections and the ride section (shared mass and geometry).
 - One-way coupling: the planar plant's tyre loads come from its own
   quasi-static load transfer, so the actuators do not affect handling yet.
+
+## MPC on a torque-input FMU: slip controller + offset-free MPC
+
+- `mpc_fmu_cosim.py` – the planar NMPC (slip-ratio inputs, every 0.05 s)
+  driving a plant whose inputs are front/rear steer and four wheel torques,
+  stepped every 1 ms. `control/torque_interface.py` sits in between: it
+  ramps and holds the MPC input, recomputes the feedforward torque
+  `T_ff = R Fx` at the measured state every step, and closes a slip-ratio PI
+  per wheel (`control/slip_controller.py`).
+  `python mpc_fmu_cosim.py --demo`, `python mpc_fmu_cosim.py --demo --scenario sine --freq 0.7`
+- Plant: `models/fmu_example/vehicle_fmu.py`, an example "FMU" (double track +
+  wheel-speed states, torque inputs) whose tyres differ from the MPC's model
+  (`--mu-scale`, `--Kx-scale`, `--Ky-scale-f`, `--Ky-scale-r`). A real FMI 2.0
+  co-simulation FMU runs through FMPy with `--fmu my.fmu --fmu-map ... --fmu-start ...`.
+- Offset-free MPC: `control/disturbance_observer.py` estimates the
+  model/plant mismatch as accelerations `d` on (vx, vy, r) (low-pass of the
+  model residual, `--tau`); the MPC predicts with `f + [0, d]` (inside the
+  integrator and in the load-transfer accelerations) via
+  `mpc.solve(x, u_prev, ref, d=d_hat)`. Without it the MPC has no integral
+  action and settles at the wrong model's steady state.
+- Three runs are compared: FF torque only, FF + slip PI, FF + slip PI + observer.
+  Slip PI alone tracks kappa exactly but, with softer plant tyres, makes LESS
+  force than the model expects (vx drifts); the observer removes that and the
+  understeer mismatch (step steer: r RMS error 0.018 -> 0.003 rad/s).
+- `slip_control_demo.py` – the slip loop alone with a prescribed kappa_ref
+  (drive and braking; the FF-only braking case locks the wheels on the
+  lower-friction plant).

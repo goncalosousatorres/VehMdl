@@ -15,12 +15,18 @@ outputs. The MPC is the model-following controller of mpc_follow_bicycle.py
 
 Plant: by default the example FMU (models/fmu_example/vehicle_fmu.py), the
 same double track with wheel-speed states and torque inputs, with tyres
-different from the MPC's model (--mu-scale, --Kx-scale) to show model
-mismatch. --fmu PATH runs a real FMI 2.0 co-simulation FMU through FMPy
+different from the MPC's model (--mu-scale, --Kx-scale, --Ky-scale-f,
+--Ky-scale-r) to show model mismatch. --fmu PATH runs a real FMI 2.0 co-simulation FMU through FMPy
 instead (FmpyFMU below; needs `pip install fmpy`). Map its variable names
 with --fmu-map and set its start values with --fmu-start.
 
-Two runs are compared: feedforward torque only, and feedforward + slip PI.
+Three runs are compared:
+    FF only                  feedforward torque, no slip feedback
+    FF + slip PI             slip-ratio feedback at the FMU rate
+    FF + slip PI + d-obs     plus offset-free MPC: a disturbance observer
+                             (control/disturbance_observer.py) estimates the
+                             model/plant mismatch as accelerations on vx, vy, r
+                             and the MPC predicts with it (--tau)
 
     python mpc_fmu_cosim.py --demo
     python mpc_fmu_cosim.py --demo --scenario sine --amp-deg 3 --freq 0.7
@@ -33,6 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
+from control.disturbance_observer import DisturbanceObserver
 from control.mpc_doubletrack_kappa import DoubleTrackKappaMPC
 from control.reference_bicycle import BicycleReference, make_driver
 from control.slip_controller import SlipController, WHEELS, wheel_limits_from_vehicle
@@ -99,7 +106,7 @@ def read_plant(fmu):
     return x, z, omega
 
 
-def run_cosim(mpc, fmu, iface, bic, driver, T_end, dt_fmu, verbose=True):
+def run_cosim(mpc, fmu, iface, bic, driver, T_end, dt_fmu, observer=None, verbose=True):
     ratio = int(round(mpc.dt / dt_fmu))
     if abs(ratio * dt_fmu - mpc.dt) > 1e-9:
         raise ValueError(f"dt_fmu ({dt_fmu}) must divide the MPC dt ({mpc.dt})")
@@ -107,15 +114,19 @@ def run_cosim(mpc, fmu, iface, bic, driver, T_end, dt_fmu, verbose=True):
     u_mpc = np.zeros(6)
     iface.reset()
     mpc.reset()
+    if observer is not None:
+        observer.reset()
+        observer.update(x, iface.u_cmd, z)
+    d_hat = np.zeros(3)
 
-    lp = {k: [] for k in ("t", "x", "u", "y", "ref1", "delta_drv", "ok", "t_solve", "T")}
+    lp = {k: [] for k in ("t", "x", "u", "y", "ref1", "delta_drv", "ok", "t_solve", "T", "d")}
     lf = {k: [] for k in ("t", "kappa", "kappa_ref", "T", "T_ff", "delta")}
     for i in range(int(round(T_end / dt_fmu))):
         t = i * dt_fmu
         if i % ratio == 0:                                   # ---- MPC update
             U_drv = np.tile(driver(t), (1, mpc.N))
             Rb, _ = bic.predict(bic.from_plant(x), U_drv)
-            res = mpc.solve(x, u_mpc, Rb)
+            res = mpc.solve(x, u_mpc, Rb, d=d_hat if observer is not None else None)
             if not res["success"] and verbose:
                 print(f"  t={t:5.2f}s  NMPC: {res['status']} (applying best iterate)")
             u_mpc = res["u0"]
@@ -130,12 +141,15 @@ def run_cosim(mpc, fmu, iface, bic, driver, T_end, dt_fmu, verbose=True):
             lp["y"].append(np.array(mpc.f_y(x, iface.u_cmd, z)[0]).flatten())
             lp["ref1"].append(Rb[:, 0]); lp["delta_drv"].append(U_drv[0, 0])
             lp["ok"].append(res["success"]); lp["t_solve"].append(res["t_wall"]); lp["T"].append(T)
+            lp["d"].append(d_hat.copy())
         lf["t"].append(t); lf["kappa"].append(info["kappa"]); lf["kappa_ref"].append(info["kappa_ref"])
         lf["T"].append(T); lf["T_ff"].append(info["T_ff"]); lf["delta"].append([df, dr])
 
         fmu.set_real(INPUTS, [df, dr, *T])
         fmu.do_step(t, dt_fmu)
         x, z, omega = read_plant(fmu)
+        if observer is not None:                             # u_cmd was applied over this step
+            d_hat = observer.update(x, iface.u_cmd, z)
 
     lp = {k: np.array(v) for k, v in lp.items()}
     lp["names"] = mpc.track_names
@@ -155,6 +169,31 @@ def plot_fast(runs, fname=None, show=True):
         axs[0, col].set_title(wn); axs[0, col].set_ylabel("kappa"); axs[1, col].set_ylabel("T [Nm]")
         axs[1, col].set_xlabel("t [s]")
     axs[0, 0].legend(fontsize=7); axs[1, 0].legend(fontsize=7)
+    plt.tight_layout()
+    if fname:
+        fig.savefig(fname, dpi=130)
+    if show:
+        plt.show()
+    return fig
+
+
+def plot_compare(runs, target, fname=None, show=True):
+    """Tracking error to the open-loop bicycle for each run, and the estimated d."""
+    import matplotlib.pyplot as plt
+    names = list(runs.values())[0][0]["names"]
+    fig, axs = plt.subplots(len(names) + 1, 1, figsize=(9, 2.2 * (len(names) + 1)), sharex=True)
+    for j, n in enumerate(names):
+        for name, (lp, _) in runs.items():
+            k = min(len(lp["t"]), len(target))
+            axs[j].plot(lp["t"][:k], lp["y"][:k, j] - target[:k, j], label=name)
+        axs[j].axhline(0, color="k", lw=0.5)
+        axs[j].set_ylabel(f"{n} - {n}_bicycle")
+    lp = runs["FF + slip PI + d-obs"][0]
+    for i, lab in enumerate(("d_vx [m/s^2]", "d_vy [m/s^2]", "d_r [rad/s^2]")):
+        axs[-1].plot(lp["t"], lp["d"][:, i], label=lab)
+    axs[-1].set_ylabel("estimated d"); axs[-1].set_xlabel("t [s]")
+    axs[0].legend(fontsize=7); axs[-1].legend(fontsize=7)
+    axs[0].set_title("Tracking error to the bicycle target")
     plt.tight_layout()
     if fname:
         fig.savefig(fname, dpi=130)
@@ -185,12 +224,16 @@ if __name__ == "__main__":
     ap.add_argument("--fmu-start", default=None, help="fmu_name=value,... start values")
     ap.add_argument("--mu-scale", type=float, default=0.9, help="example FMU: tyre mu_x scale")
     ap.add_argument("--Kx-scale", type=float, default=0.8, help="example FMU: tyre K_x0 scale")
+    ap.add_argument("--Ky-scale-f", type=float, default=0.85, help="example FMU: front K_y0 scale")
+    ap.add_argument("--Ky-scale-r", type=float, default=1.0, help="example FMU: rear K_y0 scale")
     ap.add_argument("--I-w", type=float, default=1.5, help="wheel + motor inertia [kg m^2]")
     # torque interface
     ap.add_argument("--dt-fmu", type=float, default=0.001)
     ap.add_argument("--kp", type=float, default=400.0, help="slip PI, normalised P gain [1/s]")
     ap.add_argument("--ki", type=float, default=1.0e5, help="slip PI, normalised I gain [1/s^2]")
     ap.add_argument("--ramp", type=float, default=0.01, help="ramp of each new MPC input [s]")
+    ap.add_argument("--tau", type=float, default=0.03,
+                    help="disturbance observer time constant [s] (FMU outputs are noise-free; use 0.1+ with sensor noise)")
     ap.add_argument("--no-plot", action="store_true")
     ap.add_argument("--save-fig", default=None, help="file stem: writes <stem>_planar.png, <stem>_wheels.png")
     args = ap.parse_args()
@@ -231,24 +274,28 @@ if __name__ == "__main__":
     def make_plant():
         if args.fmu:
             return FmpyFMU(resolve(args.fmu), _pairs(args.fmu_map), _pairs(args.fmu_start, float))
-        f = ExampleVehicleFMU(veh, settings, I_w=args.I_w, mu_scale=args.mu_scale, Kx_scale=args.Kx_scale)
+        f = ExampleVehicleFMU(veh, settings, I_w=args.I_w, mu_scale=args.mu_scale, Kx_scale=args.Kx_scale,
+                              Ky_scale_f=args.Ky_scale_f, Ky_scale_r=args.Ky_scale_r)
         f.setup(vx0=args.vx0)
         return f
 
     print(f"MPC model : {resolve(args.vehicle)}  (N = {mpc.N}, dt = {mpc.dt} s, tracks {mpc.track_names})")
     print("Plant     : " + (f"FMU {resolve(args.fmu)}" if args.fmu else
-                            f"example FMU, tyres mu_x x{args.mu_scale}, K_x0 x{args.Kx_scale}, I_w {args.I_w}"))
+                            f"example FMU, tyres mu_x x{args.mu_scale}, K_x0 x{args.Kx_scale}, "
+                            f"K_y0 front x{args.Ky_scale_f} rear x{args.Ky_scale_r}, I_w {args.I_w}"))
     print(f"FMU step {1e3 * args.dt_fmu:.0f} ms, MPC every {round(mpc.dt / args.dt_fmu)} FMU steps, "
           f"input ramp {1e3 * args.ramp:.0f} ms, slip PI kp_n {args.kp}, ki_n {args.ki:g}")
 
     runs = {}
-    for name, feedback in (("FF only", False), ("FF + slip PI", True)):
+    for name, feedback, obs in (("FF only", False, False), ("FF + slip PI", True, False),
+                                ("FF + slip PI + d-obs", True, True)):
         fmu = make_plant()
         ctrl = SlipController(R, args.I_w, args.dt_fmu, kp_n=args.kp, ki_n=args.ki,
                               T_drive_max=Td, T_brake_max=Tb, P_drive_max=Pd)
         iface = TorqueInterface(mpc, ctrl, veh["geometry"], args.dt_fmu, ramp_time=args.ramp, feedback=feedback)
         print(f"\n--- {name} ---")
-        runs[name] = run_cosim(mpc, fmu, iface, bic, driver, args.T, args.dt_fmu)
+        observer = DisturbanceObserver(mpc.f_xdot, args.dt_fmu, tau=args.tau) if obs else None
+        runs[name] = run_cosim(mpc, fmu, iface, bic, driver, args.T, args.dt_fmu, observer=observer)
         if hasattr(fmu, "close"):
             fmu.close()
 
@@ -261,13 +308,17 @@ if __name__ == "__main__":
         print(f"Slip tracking: RMS {np.sqrt(np.mean(e**2)):.4f}, max {np.abs(e).max():.4f}; "
               f"kappa range {lf['kappa'].min():.3f} .. {lf['kappa'].max():.3f}; "
               f"peak |T - T_ff| {np.abs(lf['T'] - lf['T_ff']).max():.0f} Nm")
+        if np.any(lp["d"]):
+            print(f"Disturbance estimate at the end: d_vx {lp['d'][-1, 0]:+.3f} m/s^2, "
+                  f"d_vy {lp['d'][-1, 1]:+.3f} m/s^2, d_r {lp['d'][-1, 2]:+.3f} rad/s^2")
 
     if not args.no_plot or args.save_fig:
         if args.no_plot:
             import matplotlib
             matplotlib.use("Agg")
         stem = args.save_fig
-        lp = runs["FF + slip PI"][0]
-        fb.plot(lp, target, None, title=f"MPC + slip PI on the FMU, vx0 = {args.vx0} m/s",
+        lp = runs["FF + slip PI + d-obs"][0]
+        fb.plot(lp, target, None, title=f"MPC (offset-free) + slip PI on the FMU, vx0 = {args.vx0} m/s",
                 fname=f"{stem}_planar.png" if stem else None, show=False)
+        plot_compare(runs, target, fname=f"{stem}_compare.png" if stem else None, show=False)
         plot_fast(runs, fname=f"{stem}_wheels.png" if stem else None, show=not args.no_plot)

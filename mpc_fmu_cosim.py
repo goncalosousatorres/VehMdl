@@ -16,7 +16,9 @@ outputs. The MPC is the model-following controller of mpc_follow_bicycle.py
 Plant: by default the example FMU (models/fmu_example/vehicle_fmu.py), the
 same double track with wheel-speed states and torque inputs, with tyres
 different from the MPC's model (--mu-scale, --Kx-scale, --Ky-scale-f,
---Ky-scale-r) to show model mismatch. --fmu PATH runs a real FMI 2.0 co-simulation FMU through FMPy
+--Ky-scale-r) to show model mismatch; --structure different makes it a
+different car (mass, inertia, CG, roll-stiffness split, tyre curve shape,
+steering actuator lag and compliance: models/fmu_example DIFFERENT_CAR). --fmu PATH runs a real FMI 2.0 co-simulation FMU through FMPy
 instead (FmpyFMU below; needs `pip install fmpy`). Map its variable names
 with --fmu-map and set its start values with --fmu-start.
 
@@ -44,7 +46,7 @@ from control.mpc_doubletrack_kappa import DoubleTrackKappaMPC
 from control.reference_bicycle import BicycleReference, make_driver
 from control.slip_controller import SlipController, WHEELS, wheel_limits_from_vehicle
 from control.torque_interface import TorqueInterface
-from models.fmu_example.vehicle_fmu import ExampleVehicleFMU, INPUTS, OUTPUTS
+from models.fmu_example.vehicle_fmu import DIFFERENT_CAR, ExampleVehicleFMU, INPUTS, OUTPUTS
 from models.planar.doubletrack_kappa.planar_doubletrack_kappa import build_planar_doubletrack_kappa_model
 import mpc_follow_bicycle as fb
 
@@ -226,6 +228,8 @@ if __name__ == "__main__":
     ap.add_argument("--Kx-scale", type=float, default=0.8, help="example FMU: tyre K_x0 scale")
     ap.add_argument("--Ky-scale-f", type=float, default=0.85, help="example FMU: front K_y0 scale")
     ap.add_argument("--Ky-scale-r", type=float, default=1.0, help="example FMU: rear K_y0 scale")
+    ap.add_argument("--structure", choices=["none", "different"], default="none",
+                    help="example FMU: 'different' = another car (DIFFERENT_CAR in models/fmu_example)")
     ap.add_argument("--I-w", type=float, default=1.5, help="wheel + motor inertia [kg m^2]")
     # torque interface
     ap.add_argument("--dt-fmu", type=float, default=0.001)
@@ -275,14 +279,16 @@ if __name__ == "__main__":
         if args.fmu:
             return FmpyFMU(resolve(args.fmu), _pairs(args.fmu_map), _pairs(args.fmu_start, float))
         f = ExampleVehicleFMU(veh, settings, I_w=args.I_w, mu_scale=args.mu_scale, Kx_scale=args.Kx_scale,
-                              Ky_scale_f=args.Ky_scale_f, Ky_scale_r=args.Ky_scale_r)
+                              Ky_scale_f=args.Ky_scale_f, Ky_scale_r=args.Ky_scale_r,
+                              structure=DIFFERENT_CAR if args.structure == "different" else None)
         f.setup(vx0=args.vx0)
         return f
 
     print(f"MPC model : {resolve(args.vehicle)}  (N = {mpc.N}, dt = {mpc.dt} s, tracks {mpc.track_names})")
     print("Plant     : " + (f"FMU {resolve(args.fmu)}" if args.fmu else
                             f"example FMU, tyres mu_x x{args.mu_scale}, K_x0 x{args.Kx_scale}, "
-                            f"K_y0 front x{args.Ky_scale_f} rear x{args.Ky_scale_r}, I_w {args.I_w}"))
+                            f"K_y0 front x{args.Ky_scale_f} rear x{args.Ky_scale_r}, I_w {args.I_w}"
+                            + (f"\n            structure: {DIFFERENT_CAR}" if args.structure == "different" else "")))
     print(f"FMU step {1e3 * args.dt_fmu:.0f} ms, MPC every {round(mpc.dt / args.dt_fmu)} FMU steps, "
           f"input ramp {1e3 * args.ramp:.0f} ms, slip PI kp_n {args.kp}, ki_n {args.ki:g}")
 

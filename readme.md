@@ -253,7 +253,12 @@ MIT License (subject to change)
   `python mpc_fmu_cosim.py --demo`, `python mpc_fmu_cosim.py --demo --scenario sine --freq 0.7`
 - Plant: `models/fmu_example/vehicle_fmu.py`, an example "FMU" (double track +
   wheel-speed states, torque inputs) whose tyres differ from the MPC's model
-  (`--mu-scale`, `--Kx-scale`, `--Ky-scale-f`, `--Ky-scale-r`). A real FMI 2.0
+  (`--mu-scale`, `--Kx-scale`, `--Ky-scale-f`, `--Ky-scale-r`), or is a
+  different car altogether with `--structure different` (mass, inertia, CG,
+  roll-stiffness split, tyre curve shape, plus steering actuator lag and
+  compliance, which the MPC's model does not have). The observer removes
+  static (parameter) mismatch well; the unmodelled steering lag leaves
+  transient errors it cannot remove. A real FMI 2.0
   co-simulation FMU runs through FMPy with `--fmu my.fmu --fmu-map ... --fmu-start ...`.
 - Offset-free MPC: `control/disturbance_observer.py` estimates the
   model/plant mismatch as accelerations `d` on (vx, vy, r) (low-pass of the
